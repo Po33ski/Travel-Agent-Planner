@@ -2,13 +2,36 @@
 
 This project contains **three approaches** to the same travel assistant. They are built side by side so that they can be compared and the better one chosen:
 
-1. **Multi-agent orchestration.** A manager agent and four specialist agents, each with one tool. This approach is more expensive and slower, because every request takes many model calls. In return it is more deterministic: each tool is encapsulated in its own agent with narrow instructions.
-2. **Single agent.** One agent with all four tools. This approach is cheaper and faster, but carries a higher risk of non-deterministic behaviour, because one prompt holds every rule and every tool. Its low cost makes a stronger model such as `gpt-5.6-terra` affordable, and a stronger model makes the agent considerably more reliable. Running the whole team on such a model would be too expensive.
-3. **Concierge with subagents.** A concierge agent leads a conversation with the user over many turns and calls four subagents as tools (the Agent Framework *agent as a tool* pattern). The subagents have the same tools as the team's specialists, and each may ask the user a short question about its own topic. This approach is built for a step-by-step conversation rather than for one complete request.
+1. **Concierge with subagents.** A concierge agent leads a conversation with the user over many turns and calls four subagents as tools (the Agent Framework *agent as a tool* pattern). The subagents have the same tools as the team's specialists, and each may ask the user a short question about its own topic. This approach is built for a step-by-step conversation rather than for one complete request.
+2. **Multi-agent orchestration.** A manager agent and four specialist agents, each with one tool. This approach is more expensive and slower, because every request takes many model calls. In return it is more deterministic: each tool is encapsulated in its own agent with narrow instructions.
+3. **Single agent.** One agent with all four tools. This approach is cheaper and faster, but carries a higher risk of non-deterministic behaviour, because one prompt holds every rule and every tool. Its low cost makes a stronger model such as `gpt-5.6-terra` affordable, and a stronger model makes the agent considerably more reliable. Running the whole team on such a model would be too expensive.
 
-The concierge is the default chat. The rest of this introduction describes the multi-agent approach, which keeps its own chat for comparison. The single agent and the concierge are described [below](#single-agent-variant).
+The concierge is the default chat, so this introduction describes it first. The multi-agent approach, which keeps its own chat for comparison, and the single agent are described [below](#multi-agent-variant-magentic).
 
-An AI assistant that helps you plan a trip to a chosen destination anywhere in the world. A **manager agent** plans the work and delegates it to four **specialist agents**, all hosted server-side in **Azure AI Foundry Agent Service**:
+An AI assistant that helps you plan a trip to a chosen destination anywhere in the world, step by step, in a conversation. A **concierge agent** talks to the user over many turns, remembers what was said and calls four **subagents** as tools, all hosted server-side in **Azure AI Foundry Agent Service**:
+
+- a knowledge base subagent that uses **Foundry IQ** as a RAG knowledge base: a travel guide covering 182 cities in Europe, Asia and the Americas, indexed with Azure AI Search
+- a web search subagent, used for general country information such as visa requirements, and as a fallback for anything the knowledge base does not cover, such as current events
+- a weather subagent that fetches **weather data** from the Visual Crossing API
+- a hotel subagent that **searches for hotels** on Google Maps through the Places API and picks the ones that best match what the user is looking for
+
+This is the Agent Framework **agent as a tool** pattern (`FoundryAgent.as_tool()`): the concierge decides when to call which subagent, a subagent sees only the task the concierge wrote, and the concierge sees only the subagent's reply. Unlike the team's specialists, each subagent may ask the user a short question itself, but only about its own topic (interests, citizenship for visa rules, travel dates, hotel wishes and the hotel choice), through its `ask_user` tool.
+
+The concierge uses **two LLMs**: `gpt-5.6-luna` for `conciergeAgent`, which leads the conversation and writes every reply, and `gpt-5-mini` for the four subagents (`ragDataSubagent`, `webDataSubagent`, `weatherSubagent`, `hotelSubagent`), for the scope guard that checks every message first and for the memory proposal at the end of a chat.
+
+A typical reply is short (at most 300 words, a day-by-day plan up to 500) and ends with one to three concrete proposals of what to do next, for example the forecast for the travel dates, hotels that match the user's wishes or the entry rules for the user's citizenship. The concierge asks the user only what it needs to choose the next step; when the destination and the goal are clear, it acts at once. Its chat is `execution/concierge_agent.py`, its evaluation `evaluation/concierge_agent_and_eval.py`. See [Concierge variant](#concierge-variant-concierge_agentpy) for the details.
+
+The concierge chat signs the user in with **Microsoft Entra External ID** (users create their own account with any e-mail address in a separate customer tenant; the account's object ID is the user's key) and keeps a **long-term memory per account** in **Azure Cosmos DB**: lasting preferences (interests, hotel wishes, budget, citizenship, ...) and the saved trips, with the places recommended then apart from the places the user has visited. At the end of a chat `gpt-5-mini` proposes what to remember, and only what the user accepts is saved; the chats themselves are saved apart, for fine-tuning. `/memory` shows the memory and `/forget` deletes it. See [Concierge: sign-in and long-term memory](#concierge-sign-in-and-long-term-memory). All endpoints, resource names and keys live in **Azure Key Vault**, so the only setting a script needs is the Key Vault URL.
+
+![Travel Agent Planner concierge architecture](docs/concierge_architecture.svg)
+
+**Workflow of one chat.** The second diagram follows one chat through the five places where the work happens: the user, the local client (`concierge_agent.py`), `conciergeAgent`, the subagents, and the tools and Azure services. **A**, once at the start: sign-in, the user's profile and the wiring of the agents. **B**, for every message: the command check and the scope guard (1–2), the concierge's turn (3), the subagent calls with their tools and questions to the user (4–7) and the checked reply with the next steps (8). **C**, at the end: the chat saved for fine-tuning (9) and the memory proposal that the user accepts or declines (10–11). The numbered steps are described in [Workflow of one chat](#workflow-of-one-chat).
+
+![Travel Agent Planner concierge workflow](docs/concierge_workflow.svg)
+
+### Multi-agent variant (Magentic)
+
+The second approach handles one complete request per message. A **manager agent** plans the work and delegates it to four **specialist agents**, all hosted server-side in **Azure AI Foundry Agent Service**:
 
 - a knowledge base agent that uses **Foundry IQ** as a RAG knowledge base: a travel guide covering 182 cities in Europe, Asia and the Americas, indexed with Azure AI Search
 - a web search agent, used for general country information such as visa requirements, and as a fallback for anything the knowledge base does not cover, such as current events
@@ -19,7 +42,7 @@ The team uses **two LLMs**: `gpt-5.6-luna` for the manager, which does the plann
 
 A typical answer includes a weather summary for the travel dates, a day-by-day plan based on the travel guide, hotel suggestions with ratings, the reasons why they match the user's preferences and links (when the user asks about accommodation), and transport and practical tips. The final answer is also read out with **Azure AI Speech** and saved as an audio file.
 
-In the team's chat, every user signs in with a name and an e-mail address. Their profile, preferences, travel history and conversation history (in a chat fine-tuning format) are kept in **Azure Cosmos DB**. **Azure AI Language** detects the language of each question and stores it as a preference, and after every answer it summarises the trip and extracts keywords, which are saved only when the user accepts. The manager gets this short travel history as context in the next conversations. All endpoints, resource names and keys live in **Azure Key Vault**, so the only setting a script needs is the Key Vault URL.
+In the team's chat (`execution/agent_execution.py`), every user signs in with a name and an e-mail address. Their profile, preferences, travel history and conversation history (in a chat fine-tuning format) are kept in **Azure Cosmos DB**. **Azure AI Language** detects the language of each question and stores it as a preference, and after every answer it summarises the trip and extracts keywords, which are saved only when the user accepts. The manager gets this short travel history as context in the next conversations. Like the concierge, the team reads every setting from Key Vault. See [Magentic team](#magentic-team-agent_executionpy) and [Orchestration](#orchestration-agent_executionpy) for the details.
 
 ![Travel Agent Planner architecture](docs/architecture.svg)
 
@@ -30,16 +53,6 @@ The repository also contains `travelAgent`: **one prompt agent** on `gpt-5.6-lun
 The chat does not use `travelAgent`. It exists so that the [evaluation](#evaluation) can run the same test prompts through both set-ups and compare answer quality, time and token usage. It reuses the team's Azure resources, knowledge base and RAI policy, and has no user memory, language detection or speech.
 
 ![Travel Agent Planner single-agent architecture](docs/single_agent_architecture.svg)
-
-### Concierge variant
-
-The third approach is a conversation, not a single task. `conciergeAgent` (`gpt-5.6-luna`) talks to the user over many turns and remembers them. It calls four **subagents** on `gpt-5-mini` as tools: `ragDataSubagent`, `webDataSubagent`, `weatherSubagent` and `hotelSubagent`, with the same data tools as the team's specialists. This is the Agent Framework **agent as a tool** pattern (`FoundryAgent.as_tool()`): the concierge decides when to call which subagent, a subagent sees only the task the concierge wrote, and the concierge sees only the subagent's reply.
-
-Unlike the team's specialists, each subagent may ask the user a short question itself, but only about its own topic (interests, citizenship for visa rules, travel dates, hotel wishes and the hotel choice), through its `ask_user` tool. The concierge asks only what it needs to choose the next step, and ends every reply with proposals of what to do next. It has its own chat, `execution/concierge_agent.py`, and its own evaluation, `evaluation/concierge_agent_and_eval.py`. See [Concierge variant](#concierge-variant-concierge_agentpy) for the details.
-
-The concierge chat signs the user in with **Microsoft Entra External ID** (users create their own account with any e-mail address in a separate customer tenant; the account's object ID is the user's key) and keeps a **long-term memory per account** in Azure Cosmos DB: lasting preferences (interests, hotel wishes, budget, citizenship, ...) and the saved trips, with the places recommended then apart from the places the user has visited. At the end of a chat `gpt-5-mini` proposes what to remember, and only what the user accepts is saved; the chats themselves are saved apart, for fine-tuning. `/memory` shows the memory and `/forget` deletes it. See [Concierge: sign-in and long-term memory](#concierge-sign-in-and-long-term-memory).
-
-![Travel Agent Planner concierge architecture](docs/concierge_architecture.svg)
 
 ## Table of contents
 
@@ -95,7 +108,7 @@ The concierge chat signs the user in with **Microsoft Entra External ID** (users
 | `inputs/` | Source documents for the knowledge base: `travel_guide/` (the guide split into one file per city, uploaded by `rag_setup.py`) and the full guide it was split from (`world_city_travel_guide.md`, `.pdf`) and the test prompts for the evaluation (`evaluation_prompts.yaml`, and `concierge_evaluation_prompts.yaml` for the concierge) |
 | `outputs/` | Audio file with the spoken final answer and the evaluation reports (`evaluation_<workflow>_<timestamp>.json`) |
 | `scripts/` | Step-by-step CLI commands: environment set-up (`00_environment_setup.sh`), deployment (`01_resource_deployment.sh`) and deletion (`02_resource_deletion.sh`) |
-| `docs/` | The three architecture diagrams shown at the top of this README: the Magentic team (`architecture.svg`), the single agent (`single_agent_architecture.svg`) and the concierge (`concierge_architecture.svg`) |
+| `docs/` | The diagrams shown at the top of this README: the concierge's architecture (`concierge_architecture.svg`) and workflow (`concierge_workflow.svg`), the Magentic team (`architecture.svg`) and the single agent (`single_agent_architecture.svg`) |
 
 ---
 
@@ -423,15 +436,7 @@ Role assignments for a fully managed-identity setup (Search → Storage, Search 
 
 ## The agents
 
-All five agents of the team are **prompt agents** (`PromptAgentDefinition`) hosted in Azure AI Foundry Agent Service. Each specialist has exactly one tool. The agents of the [concierge variant](#concierge-variant-concierge_agentpy) are described separately.
-
-| Agent | Model | Tool | Role |
-|---|---|---|---|
-| `managerAgent` | `gpt-5.6-luna` | none | Plans the task, picks the next agent, checks progress and writes the final answer |
-| `ragDataAgent` | `gpt-5-mini` | `knowledge_base_retrieve` | Attractions, restaurants, events, transport and practical tips from the travel guide. First choice for destination information |
-| `webDataAgent` | `gpt-5-mini` | `web_search` | General country information such as entry and visa rules, and fallback for information the knowledge base did not return |
-| `weatherAgent` | `gpt-5-mini` | `get_forecast_weather` | Daily weather forecast for the destination and dates |
-| `hotelAgent` | `gpt-5-mini` | `search_hotels_google_maps`, `ask_user_about_hotels` | The hotels that best match the user's preferences, with ratings, reasons and links |
+Every agent of the three variants is a **prompt agent** (`PromptAgentDefinition`) hosted in Azure AI Foundry Agent Service, deployed by its own script. The [concierge variant](#concierge-variant-concierge_agentpy), the default chat, is described first, then the [Magentic team](#magentic-team-agent_executionpy) with its orchestration. The scope guard, tracing and human in the loop sections cover both chats.
 
 ### Deployment (`agents/<variant>/<agent>_deployment.py`)
 
@@ -443,6 +448,73 @@ Each script does the same four things for its own agent:
 4. Calls `project_client.agents.create_version(...)`, which creates a new agent version with the instructions, tool and RAI config.
 
 The manager script (and the concierge script) takes its model from the `LLM-MODEL-DEPLOYMENT-NAME` secret. The four specialist scripts (and the four subagent scripts) take theirs from `LLM-MINI-MODEL-DEPLOYMENT-NAME`. The Magentic scripts are in `agents/magentic/`, the concierge scripts in `agents/concierge/` and the single agent's in `agents/single_agent/`.
+
+### Concierge variant (`concierge_agent.py`)
+
+The concierge chat uses its own five prompt agents, deployed from `agents/concierge/`. They reuse the team's tools, knowledge base and RAI policy, but have their own names and prompts, so the two variants never share an agent version.
+
+| Agent | Model | Tools | Role |
+|---|---|---|---|
+| `conciergeAgent` | `gpt-5.6-luna` | the four subagents | Leads the conversation, calls the subagents, combines their results and proposes the next steps |
+| `ragDataSubagent` | `gpt-5-mini` | `knowledge_base_retrieve`, `ask_user` | Travel guide; may ask what the user is interested in |
+| `webDataSubagent` | `gpt-5-mini` | `web_search`, `ask_user` | Country information and entry rules; may ask about the citizenship and the length of the stay |
+| `weatherSubagent` | `gpt-5-mini` | `get_forecast_weather`, `ask_user` | Weather forecast; may ask for the travel dates or the exact place |
+| `hotelSubagent` | `gpt-5-mini` | `search_hotels_google_maps`, `ask_user` | Hotels; may ask about the user's wishes and shows its choice for approval |
+
+#### Workflow of one chat
+
+The steps below follow the [workflow diagram](docs/concierge_workflow.svg); the numbers are those of the diagram.
+
+**A · Start of the chat (once).** The chat reads its settings and keys from Key Vault (`SecretManager`) and signs the user in with `sign_in_user()`: MSAL opens the sign-in page of the External ID tenant in the browser, and the account's object ID (`oid`) becomes the user's key. `memory_store.sign_in()` reads the user's profile item in Cosmos DB, or creates it for a new user. `create_agents()` wraps the five pre-deployed agents: every subagent's `as_tool()` becomes a tool of the concierge, and `UserMemoryProvider` is attached to the concierge. `create_session()` opens the one conversation of the chat, and `enable_tracing()` starts the traces.
+
+**B · One turn (for every message).**
+
+1. **Command or message.** `/memory` and `/forget` are run by the chat itself, without a model call, and the concierge never sees them. `exit` or `quit` ends the chat (C). Anything else is a message for the concierge.
+2. **Scope check.** `ScopeGuard` classifies the message together with the end of the concierge's previous reply, so that "yes" or "three days" counts as part of the travel conversation (see [Scope guard](#scope-guard)). A message that is not a travel request gets the fixed refusal, the concierge does not run, and the message stays out of its conversation. When the check itself fails, the concierge runs (fail open).
+3. **The concierge's turn.** `concierge_agent.run()` sends the message with the date line in the chat's session; with the first message `UserMemoryProvider` adds the note with the user's memory. The concierge reads the stored conversation and decides: when the destination or the goal is unclear, it asks one short question and the turn ends with it; otherwise it acts at once and requests one or more subagent calls, `<subagent>(task)`, with a self-contained task. Calls requested in one step run at the same time.
+4. **The client runs the subagent.** The function call comes back to the local client, and the subagent's `FoundryAgent` runs it (`as_tool()`, always streaming). The `add_todays_date_to_task` middleware puts the date line in front of the task.
+5. **The subagent's run.** Every call is a new conversation of the subagent, which sees only its task, never the chat. It calls its data tool: the knowledge base (Foundry IQ, MCP) and web search run inside Foundry, while the weather forecast and the hotel search are local function tools that call Visual Crossing and Google Places.
+6. **A question to the user (when needed).** The subagent may call `ask_user` about its own topic, at most once per task (the hotel subagent once for the wishes and once for the review of its choice). The chat prints `QUESTION FROM THE <TOPIC> SPECIALIST:` and the user answers, or presses Enter to skip it. Questions of subagents that run at the same time are shown one after another, and every question and answer is logged for the memory proposal at the end.
+7. **Tool result and the next step.** The subagent's reply (findings only, no greetings, questions or offers) goes back to the concierge as the tool result. The concierge then calls more subagents (back to step 4) or writes its reply: at most 300 words (a day-by-day plan up to 500), ending with one to three concrete next steps.
+8. **Reply checked and shown.** `BlockedReplyMonitor` checks the reply: a refused or cut reply is shown, but not logged for fine-tuning or the memory. The end of the reply is kept for the scope guard's next check, the turn is logged, and the session moves on to this response. The user answers one of the proposals or asks for something else, which starts the next turn (step 1).
+
+**C · End of the chat (`exit`, `quit` or `Ctrl+C`).** Only when the chat has answered turns:
+
+9. `save_conversation()` saves the whole chat as one multi-turn fine-tuning example in the fine-tuning container.
+10. `propose_memory()`: `MemoryExtractor` (`gpt-5-mini`, structured output) proposes profile updates and trips from the turns, the answers to the subagents' questions and the current profile.
+11. The chat shows the proposal (`TO REMEMBER FOR YOUR NEXT TRIPS`) and asks `Save them to your profile for your next trips? [y/N]`. Only what the user accepts is saved (the profile with an ETag check, one item per trip), and the next chat gives it to the concierge in the note.
+
+Compared with the [Magentic workflow](#orchestration-agent_executionpy): there is no manager that plans and checks progress in rounds, but one agent that decides in its own turn which subagents to call; the conversation is kept between messages; the subagents ask the user themselves instead of a plan review; and the memory is proposed once, at the end of the chat, instead of after every answer.
+
+#### How it runs
+
+- **Agent as a tool.** `execution/concierge_agent.py` wraps each subagent in a `FoundryAgent` and passes `subagent.as_tool()` to the concierge's `FoundryAgent`. `as_tool()` turns the agent into a function tool named after the agent, with one string argument, `task`. A Foundry agent cannot receive tool declarations from the client (the service rejects them next to an agent reference, so `FoundryAgent` strips them), so `concierge_agent_deployment.py` declares the same four function tools in the concierge's server-side definition. When the concierge calls one, `FoundryAgent` runs the subagent locally and sends its reply back as the tool result.
+- **Context isolation.** A subagent sees only the task the concierge wrote, never the conversation, and every call is a new, separate conversation of the subagent. The concierge's prompt therefore asks for self-contained tasks (city, dates, the user's language, what the user said about the topic, places to skip). The concierge sees only the subagent's final reply, not its tool calls. The concierge may call several subagents in one step; Agent Framework runs these calls at the same time.
+- **One conversation.** The chat keeps one `AgentSession` for the whole run (`concierge_agent.create_session()`). The service stores the conversation and the session points to its latest response, so the concierge remembers the earlier turns, its subagent calls and their results. The session moves on only after a complete turn: a turn that fails leaves it at the previous one.
+- **Subagents ask the user through `ask_user`.** In Python, a tool approval inside a child agent cannot be resumed interactively through the parent's agent-as-tool call (Microsoft Learn, *Agents as Tools*, "Child tool approvals"): a pause inside a subagent would end the concierge's turn and lose the subagent's state. So each subagent has a local function tool, `ask_user(question)` (`create_ask_user_tool()` in `classes/human_review_services.py`), which prints `QUESTION FROM THE <TOPIC> SPECIALIST:` and reads the answer with `input()` while the subagent waits (a sync tool runs in a worker thread). It returns `{"answer": "..."}`, or `{"skipped": true}` when the user presses Enter. A lock shows the questions of subagents that run at the same time one after another. The prompts limit the questions: only about the subagent's topic, only when the answer changes the result, at most once per task (the hotel subagent: once for the wishes and once for the review of its choice, per city), and never to offer more help.
+- **Today's date.** The chat puts the date line in front of every user message, as the Magentic chat does. A subagent does not see that message, so the `add_todays_date_to_task` middleware puts the date line in front of its task: the subagent needs it for relative dates in the user's answers and for the 15-day forecast range.
+- **Scope guard with context.** A short answer such as "yes" or "three days" cannot be classified on its own, so the chat passes the end of the concierge's previous reply (at most 1,500 characters) between `<previous_reply>` tags; the classifier's instructions say to use it only to understand a short answer. A refused message never reaches the concierge and stays out of its conversation. Answers typed at `ask_user` are not checked by the guard.
+- **Sign-in and memory.** The user signs in (or signs up) in the Microsoft Entra External ID tenant, and the account's object ID selects the user's long-term memory in Cosmos DB. `UserMemoryProvider` gives the concierge the note with the user's preferences and saved trips with the first message only; the note then stays in the stored conversation instead of being repeated in every turn. `/memory` and `/forget` show and delete the memory. See [Concierge: sign-in and long-term memory](#concierge-sign-in-and-long-term-memory).
+- **Saved at the end.** When the user quits, the chat saves the whole conversation as one multi-turn fine-tuning example in the fine-tuning container (its own short system prompt, then the user's messages and the concierge's replies in turn), and `gpt-5-mini` proposes the preferences and trips to remember, which are saved only when the user accepts. Replies that were refused or blocked are left out. The concierge chat does not read the replies out.
+- **Evaluation.** `evaluation/concierge_agent_and_eval.py` (see [Concierge evaluation](#concierge-evaluation-concierge_agent_and_evalpy)).
+- **Middleware.** The concierge has `BlockedReplyMonitor` and `log_delegations`, which prints `[CONCIERGE] -> <subagent>: <task>`. Each subagent has `add_todays_date_to_task`, `BlockedReplyMonitor`, `log_agent_replies` and `log_tool_calls`. `as_tool()` always runs the subagent in streaming mode, where the response exists only after the stream has been read, so `log_agent_replies` and `BlockedReplyMonitor` check the final response of a streaming run through a result hook of the stream. `drop_foreign_tool_contents` is not needed: a subagent never receives another agent's tool calls.
+
+#### Behaviour (system prompts in `agents/concierge/*_config.yaml`)
+
+- **`conciergeAgent`** keeps the manager's rules for the scope (the same refusal), today's date, the delegation order (knowledge base first, web search for what it did not find, web search alone for country information), the 15-day forecast range, hotels only when asked, and accuracy (facts only from the subagents, links unchanged, sources labelled). Different from the manager: it asks the user itself when the destination or the goal is unclear (one short question, at most two), and otherwise acts at once with sensible defaults and leaves the topic questions to the subagents. It calls `weatherSubagent` when the user asks about the weather or for a day-by-day plan within the forecast range, and otherwise offers the forecast as a next step. It uses what the conversation already contains and calls a subagent again only for something new or after a wrong reply. Replies are short (at most 300 words, a day-by-day plan up to 500), and every reply except the refusal ends with one to three concrete next steps the team can do. Its *Travel history* rules differ from the manager's, because its memory tells recommended places from visited ones (see [Concierge: sign-in and long-term memory](#concierge-sign-in-and-long-term-memory)).
+- **The subagents** keep the rules of their team counterparts (tools, sources, output format, places to skip) and reply to the concierge with findings only, without greetings, questions or offers. Each may call `ask_user` within its topic as described above, and its reply says what the user answered, so the concierge can use it.
+
+### Magentic team (`agent_execution.py`)
+
+All five agents of the team are prompt agents, deployed from `agents/magentic/`. Each specialist has exactly one tool.
+
+| Agent | Model | Tool | Role |
+|---|---|---|---|
+| `managerAgent` | `gpt-5.6-luna` | none | Plans the task, picks the next agent, checks progress and writes the final answer |
+| `ragDataAgent` | `gpt-5-mini` | `knowledge_base_retrieve` | Attractions, restaurants, events, transport and practical tips from the travel guide. First choice for destination information |
+| `webDataAgent` | `gpt-5-mini` | `web_search` | General country information such as entry and visa rules, and fallback for information the knowledge base did not return |
+| `weatherAgent` | `gpt-5-mini` | `get_forecast_weather` | Daily weather forecast for the destination and dates |
+| `hotelAgent` | `gpt-5-mini` | `search_hotels_google_maps`, `ask_user_about_hotels` | The hotels that best match the user's preferences, with ratings, reasons and links |
 
 ### Orchestration (`agent_execution.py`)
 
@@ -629,36 +701,6 @@ The chat asks the user at two points. Both are handled in `classes/human_review_
 - **`webDataAgent`** searches for travel information missing from the knowledge base and for general information about any country (entry and visa rules, currency, language, safety, customs, public holidays). It searches only for the items it was asked about, prefers official sources and gives each finding with its source. It does not search for weather or hotels.
 - **`weatherAgent`** reports max/min temperature, precipitation probability, wind speed and conditions for each day, and bases packing tips on the actual data.
 - **`hotelAgent`** passes the user's hotel preferences to the search as a few keywords and recommends the 2 or 3 returned hotels that match best, the best match first. It prefers a hotel whose data (type, address, summary, guest reviews, rating, amenities) confirms a preference over one that is only highly rated; without preferences it picks well-rated hotels with many reviews. Only the hotel name is required: the reason for the match, the rating, the price category and the links are added when the results contain them, and a preference that the results cannot confirm is named instead of guessed. The agent never states a price per night and ends with one line saying that room prices and availability have to be checked on the hotel's website. Before replying it shows its choice to the user with `ask_user_about_hotels`, once per city; after a rejection it chooses again (with one more search only when none of the results fits the user's comment) and says in one line that the user rejected the first suggestions.
-
-### Concierge variant (`concierge_agent.py`)
-
-The concierge chat uses its own five prompt agents, deployed from `agents/concierge/`. They reuse the team's tools, knowledge base and RAI policy, but have their own names and prompts, so the two variants never share an agent version.
-
-| Agent | Model | Tools | Role |
-|---|---|---|---|
-| `conciergeAgent` | `gpt-5.6-luna` | the four subagents | Leads the conversation, calls the subagents, combines their results and proposes the next steps |
-| `ragDataSubagent` | `gpt-5-mini` | `knowledge_base_retrieve`, `ask_user` | Travel guide; may ask what the user is interested in |
-| `webDataSubagent` | `gpt-5-mini` | `web_search`, `ask_user` | Country information and entry rules; may ask about the citizenship and the length of the stay |
-| `weatherSubagent` | `gpt-5-mini` | `get_forecast_weather`, `ask_user` | Weather forecast; may ask for the travel dates or the exact place |
-| `hotelSubagent` | `gpt-5-mini` | `search_hotels_google_maps`, `ask_user` | Hotels; may ask about the user's wishes and shows its choice for approval |
-
-How it runs:
-
-- **Agent as a tool.** `execution/concierge_agent.py` wraps each subagent in a `FoundryAgent` and passes `subagent.as_tool()` to the concierge's `FoundryAgent`. `as_tool()` turns the agent into a function tool named after the agent, with one string argument, `task`. A Foundry agent cannot receive tool declarations from the client (the service rejects them next to an agent reference, so `FoundryAgent` strips them), so `concierge_agent_deployment.py` declares the same four function tools in the concierge's server-side definition. When the concierge calls one, `FoundryAgent` runs the subagent locally and sends its reply back as the tool result.
-- **Context isolation.** A subagent sees only the task the concierge wrote, never the conversation, and every call is a new, separate conversation of the subagent. The concierge's prompt therefore asks for self-contained tasks (city, dates, the user's language, what the user said about the topic, places to skip). The concierge sees only the subagent's final reply, not its tool calls. The concierge may call several subagents in one step; Agent Framework runs these calls at the same time.
-- **One conversation.** The chat keeps one `AgentSession` for the whole run (`concierge_agent.create_session()`). The service stores the conversation and the session points to its latest response, so the concierge remembers the earlier turns, its subagent calls and their results. The session moves on only after a complete turn: a turn that fails leaves it at the previous one.
-- **Subagents ask the user through `ask_user`.** In Python, a tool approval inside a child agent cannot be resumed interactively through the parent's agent-as-tool call (Microsoft Learn, *Agents as Tools*, "Child tool approvals"): a pause inside a subagent would end the concierge's turn and lose the subagent's state. So each subagent has a local function tool, `ask_user(question)` (`create_ask_user_tool()` in `classes/human_review_services.py`), which prints `QUESTION FROM THE <TOPIC> SPECIALIST:` and reads the answer with `input()` while the subagent waits (a sync tool runs in a worker thread). It returns `{"answer": "..."}`, or `{"skipped": true}` when the user presses Enter. A lock shows the questions of subagents that run at the same time one after another. The prompts limit the questions: only about the subagent's topic, only when the answer changes the result, at most once per task (the hotel subagent: once for the wishes and once for the review of its choice, per city), and never to offer more help.
-- **Today's date.** The chat puts the date line in front of every user message, as the Magentic chat does. A subagent does not see that message, so the `add_todays_date_to_task` middleware puts the date line in front of its task: the subagent needs it for relative dates in the user's answers and for the 15-day forecast range.
-- **Scope guard with context.** A short answer such as "yes" or "three days" cannot be classified on its own, so the chat passes the end of the concierge's previous reply (at most 1,500 characters) between `<previous_reply>` tags; the classifier's instructions say to use it only to understand a short answer. A refused message never reaches the concierge and stays out of its conversation. Answers typed at `ask_user` are not checked by the guard.
-- **Sign-in and memory.** The user signs in (or signs up) in the Microsoft Entra External ID tenant, and the account's object ID selects the user's long-term memory in Cosmos DB. `UserMemoryProvider` gives the concierge the note with the user's preferences and saved trips with the first message only; the note then stays in the stored conversation instead of being repeated in every turn. `/memory` and `/forget` show and delete the memory. See [Concierge: sign-in and long-term memory](#concierge-sign-in-and-long-term-memory).
-- **Saved at the end.** When the user quits, the chat saves the whole conversation as one multi-turn fine-tuning example in the fine-tuning container (its own short system prompt, then the user's messages and the concierge's replies in turn), and `gpt-5-mini` proposes the preferences and trips to remember, which are saved only when the user accepts. Replies that were refused or blocked are left out. The concierge chat does not read the replies out.
-- **Evaluation.** `evaluation/concierge_agent_and_eval.py` (see [Concierge evaluation](#concierge-evaluation-concierge_agent_and_evalpy)).
-- **Middleware.** The concierge has `BlockedReplyMonitor` and `log_delegations`, which prints `[CONCIERGE] -> <subagent>: <task>`. Each subagent has `add_todays_date_to_task`, `BlockedReplyMonitor`, `log_agent_replies` and `log_tool_calls`. `as_tool()` always runs the subagent in streaming mode, where the response exists only after the stream has been read, so `log_agent_replies` and `BlockedReplyMonitor` check the final response of a streaming run through a result hook of the stream. `drop_foreign_tool_contents` is not needed: a subagent never receives another agent's tool calls.
-
-Behaviour (system prompts in `agents/concierge/*_config.yaml`):
-
-- **`conciergeAgent`** keeps the manager's rules for the scope (the same refusal), today's date, the delegation order (knowledge base first, web search for what it did not find, web search alone for country information), the 15-day forecast range, hotels only when asked, and accuracy (facts only from the subagents, links unchanged, sources labelled). Different from the manager: it asks the user itself when the destination or the goal is unclear (one short question, at most two), and otherwise acts at once with sensible defaults and leaves the topic questions to the subagents. It calls `weatherSubagent` when the user asks about the weather or for a day-by-day plan within the forecast range, and otherwise offers the forecast as a next step. It uses what the conversation already contains and calls a subagent again only for something new or after a wrong reply. Replies are short (at most 300 words, a day-by-day plan up to 500), and every reply except the refusal ends with one to three concrete next steps the team can do. Its *Travel history* rules differ from the manager's, because its memory tells recommended places from visited ones (see [Concierge: sign-in and long-term memory](#concierge-sign-in-and-long-term-memory)).
-- **The subagents** keep the rules of their team counterparts (tools, sources, output format, places to skip) and reply to the concierge with findings only, without greetings, questions or offers. Each may call `ask_user` within its topic as described above, and its reply says what the user answered, so the concierge can use it.
 
 ---
 
