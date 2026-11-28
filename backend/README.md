@@ -129,6 +129,46 @@ They do not exist yet (azure_app_config.md, section 11). Until then every protec
 5. **Enterprise applications > travel-planner-api > Users and groups**: assign the app roles.
 6. Give the back end the two client IDs: either the environment variables `ENTRA_API_CLIENT_ID` and `ENTRA_SPA_CLIENT_ID`, or the Key Vault secrets `ENTRA-API-CLIENT-ID` and `ENTRA-SPA-CLIENT-ID` (read when the variables are empty; a missing one is asked again after a minute). Then turn `AUTH_DEV_BYPASS` off.
 
+### Optional: sign-in with Google
+
+Google becomes a button on the hosted sign-in page next to e-mail and password. Nothing changes in the code, the CSP or the app registrations: the hosted page talks to Google, and the back end still gets an External ID access token with `oid` (it needs only `oid` and `tid`; `name` and the user name are optional). Free on both sides: Google charges nothing for sign-in, External ID counts the user as one monthly active user. Source: Microsoft Learn, [Add Google as an identity provider](https://learn.microsoft.com/entra/external-id/customers/how-to-google-federation-customers) and [Add an identity provider to a user flow](https://learn.microsoft.com/entra/external-id/customers/how-to-add-identity-provider-to-user-flow-customers).
+
+**A. Google Cloud console** ([console.cloud.google.com](https://console.cloud.google.com), with your Google account)
+
+1. Project list (top left) → **New Project**, e.g. `travel-planner-sign-in` → **Create**, then select it.
+2. **APIs & Services → OAuth consent screen** (in the newer console: **Google Auth Platform**, pages *Branding*, *Audience*, *Clients*):
+   - app name `Travel Planner`, user support e-mail;
+   - user type / audience **External**;
+   - **Authorized domains**: `ciamlogin.com` and `microsoftonline.com`;
+   - developer contact e-mail → **Save and Continue**. Add no scopes: the default `openid`, `email` and `profile` need no review by Google.
+3. **Publish** the app (*Audience* → *Publishing status* → **In production**). In *Testing* only the test users you list (at most 100) can sign in. Do not upload a logo unless you need one: it can start Google's verification.
+4. **Credentials** (or *Clients*) → **Create credentials → OAuth client ID** → application type **Web application**, name `Microsoft Entra External ID`, and these **Authorized redirect URIs** (tenant ID `488675e0-3165-4a5e-b342-a3b2d327581b`, subdomain `travelplannercustomers`):
+   ```
+   https://login.microsoftonline.com
+   https://login.microsoftonline.com/te/488675e0-3165-4a5e-b342-a3b2d327581b/oauth2/authresp
+   https://login.microsoftonline.com/te/travelplannercustomers.onmicrosoft.com/oauth2/authresp
+   https://488675e0-3165-4a5e-b342-a3b2d327581b.ciamlogin.com/488675e0-3165-4a5e-b342-a3b2d327581b/federation/oidc/accounts.google.com
+   https://488675e0-3165-4a5e-b342-a3b2d327581b.ciamlogin.com/travelplannercustomers.onmicrosoft.com/federation/oidc/accounts.google.com
+   https://travelplannercustomers.ciamlogin.com/488675e0-3165-4a5e-b342-a3b2d327581b/federation/oauth2
+   https://travelplannercustomers.ciamlogin.com/travelplannercustomers.onmicrosoft.com/federation/oauth2
+   ```
+5. **Create**, then copy the **Client ID** and the **Client secret** (the newer console shows the secret only once: copy it or download the JSON). The secret goes only into Entra (step 6), never into this repository or Key Vault.
+
+**B. Entra admin center** ([entra.microsoft.com](https://entra.microsoft.com), tenant **travelplannercustomers**, at least *External Identity Provider Administrator*)
+
+6. **Entra ID → External Identities → All identity providers** → tab **Built-in** → **Google → Configure**: name `Google`, the client ID and the client secret → **Save**.
+7. **External Identities → User flows → travel-planner-last-flow → Identity providers** → under *Other Identity Providers* tick **Google** → **Save**.
+
+**C. Check**
+
+8. **User flows → travel-planner-last-flow → Run user flow** (or the console chat `python execution/concierge_agent.py`, which uses the same flow; later the web app): the page shows *Sign in with Google*; sign up with a Google account and check that the sign-in completes (a new user appears under **Users** in the tenant, with Google as its identity).
+
+Notes:
+- **No account linking**: External ID user flows do not merge a Google account with an existing e-mail + password account of the same address. Such a user is asked to sign in with the password, so people who registered with e-mail keep using it (their memory stays under that account's `oid`).
+- The change affects new users only; existing users keep their method.
+- The same user flow serves the console app `travel-planner-console`, so the console chat gets the Google button too.
+- Optional later: `domain_hint=google` in MSAL's `extraQueryParameters` skips the Microsoft page and opens Google directly (a code change in `frontend/src/auth/msalSession.ts`).
+
 ## Validation of the agents' output
 
 - **The concierge's reply** (`app/services/reply_validation.py`): a reply the model refused or the content filter cut (`BlockedReplyMonitor`, one per conversation) → `AGENT_REPLY_BLOCKED`; empty → `AGENT_EMPTY_REPLY`; not text or longer than 20,000 characters → `AGENT_INVALID_REPLY`. Control characters are removed. Warnings that do not stop the reply: `WORD_LIMIT_EXCEEDED` (over `evaluation.max_answer_words.concierge`), `REPLY_TRUNCATED` (output limit). The scope guard's refusal sentence makes the reply `kind: "out_of_scope"`. A failed or refused reply is not saved, as in the console chat.
