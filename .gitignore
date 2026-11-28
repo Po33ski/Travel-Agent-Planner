@@ -1,13 +1,30 @@
-# Environment Variables
+# Secrets and local settings
 .env
+.env.*
+!.env.example
 launch.json
 responses.json
+
+# Python
 tutorials/
+.venv/
+venv/
 __pycache__/
 *.pyc
+.pytest_cache/
+
+# Node / Vite / Vercel (frontend)
+node_modules/
+dist/
+*.local
+.vercel/
+
+# Local data and logs
 inputs/
 outputs/
+*.log
 CHANGELOG.md
 azure_app_config.md
-# Separate private repository of the web app (travel_web_app)
+
+# Former separate repository of the web app (travel_web_app); the web app now lives in backend/ and frontend/
 web_app/

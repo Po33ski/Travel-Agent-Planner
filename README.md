@@ -29,6 +29,10 @@ The concierge chat signs the user in with **Microsoft Entra External ID** (users
 
 ![Travel Agent Planner concierge workflow](docs/concierge_workflow.svg)
 
+### Web application
+
+The branch `deploy` turns the concierge into a web application: a FastAPI back end in [`backend/`](backend/README.md) (chat stream, subagent questions answered in the browser, hotel and weather panels, long-term memory, sign-in with Entra External ID) and a React + TypeScript + Vite front end in [`frontend/`](frontend/README.md) (chat with the hotel and weather panels beside it, fully responsive, Polish and English, errors shown for 5 seconds, sign-in with MSAL.js). The front end runs on **Vercel**, the back end in Docker on an **Oracle Cloud** VM behind Caddy; GitHub Actions runs the unit tests of both and deploys every push to `deploy` (see [`deploy/README.md`](deploy/README.md)). The Azure set-up it relies on is described in `azure_app_config.md`.
+
 ### Multi-agent variant (Magentic)
 
 The second approach handles one complete request per message. A **manager agent** plans the work and delegates it to four **specialist agents**, all hosted server-side in **Azure AI Foundry Agent Service**:
@@ -108,6 +112,10 @@ The chat does not use `travelAgent`. It exists so that the [evaluation](#evaluat
 | `inputs/` | Source documents for the knowledge base: `travel_guide/` (the guide split into one file per city, uploaded by `rag_setup.py`) and the full guide it was split from (`world_city_travel_guide.md`, `.pdf`) and the test prompts for the evaluation (`evaluation_prompts.yaml`, and `concierge_evaluation_prompts.yaml` for the concierge) |
 | `outputs/` | Audio file with the spoken final answer and the evaluation reports (`evaluation_<workflow>_<timestamp>.json`) |
 | `scripts/` | Step-by-step CLI commands: environment set-up (`00_environment_setup.sh`), deployment (`01_resource_deployment.sh`) and deletion (`02_resource_deletion.sh`) |
+| `backend/` | FastAPI back end of the web app on the concierge (see `backend/README.md`); its `Dockerfile` builds from this root |
+| `frontend/` | React + TypeScript + Vite front end of the web app (see `frontend/README.md`), deployed to Vercel (`vercel.json`) |
+| `deploy/` | Deployment of the back end on the Oracle VM: compose file, Caddy site, `deploy.sh`, `.env` template and the set-up guide (`deploy/README.md`) |
+| `.github/workflows/` | CI/CD of the web app: `backend.yml` (tests, image, deployment to the VM) and `frontend.yml` (lint, tests, build, deployment to Vercel) |
 | `docs/` | The diagrams shown at the top of this README: the concierge's architecture (`concierge_architecture.svg`) and workflow (`concierge_workflow.svg`), the Magentic team (`architecture.svg`) and the single agent (`single_agent_architecture.svg`) |
 
 ---

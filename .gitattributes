@@ -1,0 +1,4 @@
+# Files that run on Linux (the Oracle VM, GitHub Actions) keep LF line endings in every checkout, also on Windows
+# with core.autocrlf=true, so a copy from a Windows clone still runs.
+deploy/** text eol=lf
+.github/** text eol=lf

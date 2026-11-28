@@ -171,6 +171,8 @@ observability:
     magentic_evaluation: "travel-planner-eval-magentic"
     single_agent_evaluation: "travel-planner-eval-single-agent"
     concierge_evaluation: "travel-planner-eval-concierge"
+    # FastAPI back end of the web app (backend/app/services/azure_services.py)
+    web_backend: "travel-planner-web-backend"
 
 nlp:
   sentiment_analysis:

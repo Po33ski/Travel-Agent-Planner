@@ -1,0 +1,371 @@
+/* Side panel: a column next to the chat (≥1024 px), a drawer from the right (640–1023 px), a bottom sheet (<640 px). */
+
+.side-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.side-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.9rem 1rem 0.5rem;
+}
+
+.side-panel__title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.side-panel__title:focus {
+  outline: none;
+}
+
+.side-panel__close {
+  display: none;
+}
+
+.side-panel__backdrop {
+  display: none;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0 1rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs__tab {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 40px;
+  padding: 0 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tabs__tab:hover {
+  color: var(--text);
+}
+
+.tabs__tab[aria-selected="true"] {
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
+  background: var(--surface);
+  color: var(--primary);
+}
+
+.tabs__count {
+  min-width: 1.4rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-contrast);
+  font-size: 0.72rem;
+  line-height: 1.4rem;
+}
+
+.side-panel__content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1rem;
+  min-height: 0;
+  padding: 0.9rem 1rem calc(1.5rem + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.side-panel__empty {
+  margin: 2rem 0.5rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+@media (max-width: 1023px) {
+  .side-panel {
+    position: fixed;
+    z-index: 40;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(420px, 100%);
+    padding-top: env(safe-area-inset-top);
+    box-shadow: var(--shadow);
+    transform: translateX(100%);
+    visibility: hidden;
+    transition: transform 0.25s ease, visibility 0s linear 0.25s;
+  }
+  .side-panel[data-open="true"] {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.25s ease, visibility 0s;
+  }
+  .side-panel__close {
+    display: inline-flex;
+  }
+  .side-panel__backdrop[data-open="true"] {
+    display: block;
+    position: fixed;
+    z-index: 39;
+    inset: 0;
+    background: var(--backdrop);
+  }
+}
+
+@media (max-width: 639px) {
+  .side-panel {
+    top: auto;
+    left: 0;
+    width: 100%;
+    height: min(88dvh, 100%);
+    padding-top: 0;
+    border-left: 0;
+    border-radius: 18px 18px 0 0;
+    transform: translateY(100%);
+  }
+  .side-panel::before {
+    content: "";
+    align-self: center;
+    width: 40px;
+    height: 4px;
+    margin-top: 0.5rem;
+    border-radius: 999px;
+    background: var(--border);
+  }
+}
+
+/* ------------------------------------------------------------------ cards */
+
+.panel-card {
+  padding: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.panel-card__header {
+  margin-bottom: 0.6rem;
+}
+
+.panel-card__title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.panel-card__meta {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.panel-card__note {
+  margin: 0.4rem 0 0;
+  padding: 0.4rem 0.6rem;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  font-size: 0.82rem;
+}
+
+/* ------------------------------------------------------------------ hotels */
+
+.hotel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hotel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.hotel--recommended {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.hotel__name {
+  margin: 0;
+  font-size: 0.98rem;
+}
+
+.hotel__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.hotel__rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 650;
+}
+
+.hotel__star {
+  color: var(--accent);
+  fill: currentColor;
+}
+
+.hotel__reviews-count {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.hotel__address {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.hotel__summary {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.hotel__features {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hotel__reviews {
+  font-size: 0.85rem;
+}
+
+.hotel__reviews summary {
+  min-height: 32px;
+  padding: 0.3rem 0;
+  color: var(--primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hotel__reviews ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.hotel__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0.15rem 0 0 -0.5rem;
+}
+
+/* ------------------------------------------------------------------ weather */
+
+.weather-days {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.weather-days > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.weather-day {
+  padding: 0.55rem 0;
+}
+
+.weather-day__main {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.weather-day__date {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 650;
+  text-transform: capitalize;
+}
+
+.weather-day__conditions {
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weather-day__temps {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-day__max {
+  font-weight: 700;
+}
+
+.weather-day__min {
+  color: var(--muted);
+}
+
+.weather-day__details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.9rem;
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.weather-day__details div {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.weather-day__details dt::after {
+  content: ":";
+}
+
+.weather-day__details dd {
+  margin: 0;
+  color: var(--text);
+}
+
+@media (max-width: 380px) {
+  .weather-day__main {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .weather-day__conditions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
