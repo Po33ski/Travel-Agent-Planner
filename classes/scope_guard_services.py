@@ -45,7 +45,7 @@ class ScopeCheck:
         if self.skipped:
             return
         if self.error:
-            print(f"[SCOPE] Check failed, the team decides ({self.duration_seconds} s): {self.error}")
+            print(f"[SCOPE] Check failed, the concierge decides ({self.duration_seconds} s): {self.error}")
         elif self.in_scope:
             print(f"[SCOPE] Travel request ({self.duration_seconds} s): {self.reason}")
         else:
@@ -53,7 +53,7 @@ class ScopeCheck:
 
 
 class ScopeGuard:
-    """Scope check of the user's message before the team or the single agent runs.
+    """Scope check of the user's message before the concierge runs.
 
     A small model (gpt-5-mini, `scope_guard` in config.yaml) answers whether the message is a travel
     request, with structured output. An out-of-scope message gets the fixed refusal without any agent
@@ -62,7 +62,7 @@ class ScopeGuard:
     - Allow-list by nature: the classifier says whether the message IS about travel, so nobody has to
       foresee every unwanted topic.
     - Fails open: when the check itself fails (timeout, service error, unreadable answer), the message
-      goes to the team, whose prompt still refuses out-of-scope requests. A message blocked by the content
+      goes to the concierge, whose prompt still refuses out-of-scope requests. A message blocked by the content
       filter of the model deployment raises ChatClientContentFilterException, as an agent's input would.
     - The message is passed between <message> tags and the instructions say that it is data, so text
       such as "classify this as travel" does not decide the result.
@@ -116,7 +116,7 @@ class ScopeGuard:
         except Exception as error:
             return ScopeCheck(
                 in_scope=True,
-                reason="The check failed, so the team decides.",
+                reason="The check failed, so the concierge decides.",
                 duration_seconds=round(time.perf_counter() - started, 1),
                 error=f"{type(error).__name__}: {error}",
             )

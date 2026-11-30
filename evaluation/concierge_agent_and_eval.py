@@ -90,7 +90,7 @@ def create_agents(usage_middleware) -> FoundryAgent:
 
     The same wiring as execution/concierge_agent.py, except: the subagents get skip_concierge_questions
     instead of the console ask_user (nobody answers here), usage_middleware and call_recorder are added,
-    and the concierge has no TravelHistoryProvider (the evaluation has no user profile).
+    and the concierge has no UserMemoryProvider (the evaluation has no user profile).
     """
     # 1. Subagents. agent_name must match agent_name in agents/concierge/*_subagent_config.yaml and the
     # tool names declared in agents/concierge/concierge_agent_deployment.py.

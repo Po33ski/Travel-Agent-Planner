@@ -11,7 +11,7 @@ import requests
 # For now the key is read from the environment: launch.json loads it from .env
 API_KEY_ENV = "GOOGLE_API_KEY"
 
-# Same Key Vault mechanism as in agent_execution.py. The template already stores the key as GOOGLE-API-KEY:
+# Same Key Vault mechanism as in concierge_agent.py. The template already stores the key as GOOGLE-API-KEY:
 # to switch, uncomment these lines, the imports above and the Key Vault lines in search_hotels_google_maps.
 # key_vault_url = os.getenv("KEY_VAULT_URL")
 # credential = DefaultAzureCredential()

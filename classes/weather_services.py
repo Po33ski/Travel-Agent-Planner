@@ -11,7 +11,7 @@ from classes.secret_manager_services import SecretManager
 from utils.observability import http_span_without_secrets
 from utils.utils import normalize_sunrise_sunset
 
-# Same Key Vault mechanism as in agent_execution.py
+# Same Key Vault mechanism as in concierge_agent.py
 key_vault_url = os.getenv("KEY_VAULT_URL")
 credential = DefaultAzureCredential()
 secret_client = SecretClient(vault_url=key_vault_url, credential=credential)

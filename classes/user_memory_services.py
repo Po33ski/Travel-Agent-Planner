@@ -330,7 +330,7 @@ class UserMemoryProvider(ContextProvider):
     - It is marked as sent only after a turn succeeded (after_run): a first turn that fails is not stored by
       the service, so the note goes again with the next message.
     - A user message, not instructions: the system prompt belongs to the server-side agent version, and
-      FoundryAgent drops system messages (as for TravelHistoryProvider of the Magentic chat).
+      FoundryAgent drops system messages.
     - Only the concierge gets it. It passes what matters to the subagents in their tasks (for example the
       citizenship to webDataSubagent), so the subagents do not need to ask the user for it.
     """

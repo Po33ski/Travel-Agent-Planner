@@ -5,16 +5,11 @@ from pathlib import Path
 
 import yaml
 from agent_framework import (
-    AgentExecutor,
-    AgentExecutorResponse,
     AgentMiddleware,
-    AgentResponse,
     EvalItem,
     FunctionTool,
     Message,
     add_usage_details,
-    evaluate_agent,
-    evaluate_workflow,
     normalize_tools,
 )
 from agent_framework.foundry import FoundryEvals
@@ -62,10 +57,10 @@ NO_TOOL_OUTPUT = "The agent's tools returned no content."
 class TokenUsageMiddleware(AgentMiddleware):
     """
     Agent middleware that records the token usage of every agent call.
-    Add one shared instance to the middleware list of every evaluated agent: the single agent,
-    or every agent of a workflow, the manager included. Usage is read from usage_details of
-    the agent response. In a streaming run (a concierge subagent: as_tool() always streams)
-    the response exists only after the stream has been read, so it is read through a result hook.
+    Add one shared instance to the middleware list of every evaluated agent: the concierge and
+    its subagents. Usage is read from usage_details of the agent response. In a streaming run
+    (a subagent: as_tool() always streams) the response exists only after the stream has been
+    read, so it is read through a result hook.
     """
 
     def __init__(self):
@@ -94,11 +89,12 @@ class TokenUsageMiddleware(AgentMiddleware):
 class ConciergeCallRecorder(AgentMiddleware):
     """
     Agent middleware for the concierge's subagents in the evaluation: records every subagent call
-    (the agent, the task it received and its final response), so each call can be scored like a
-    specialist turn of the Magentic workflow.
+    (the agent, the task it received and its final response), so each call can be
+    scored on its own.
 
-    A subagent runs inside a tool call of the concierge (agent as a tool), so it leaves no workflow
-    events to read afterwards. as_tool() streams it, so the response is read through a result hook.
+    A subagent runs inside a tool call of the concierge (agent as a tool), so the concierge's response
+    does not hold the subagent's own tool calls. as_tool() streams it, so the response is read through
+    a result hook.
     Put it after add_todays_date_to_task, so the recorded task is the one the subagent saw.
     """
 
@@ -120,12 +116,10 @@ class ConciergeCallRecorder(AgentMiddleware):
 
 class EvaluateService:
     """
-    Evaluation of a single agent, a multi-agent workflow or the concierge with its subagents (the
-    *_concierge_* methods): answer quality, rule checks and token usage.
+    Evaluation of the concierge with its subagents: answer quality, rule checks and token usage.
     Quality is scored by the Microsoft Foundry built-in evaluators (an LLM judge running in the
     Foundry project), rule checks run locally without model calls and token usage is collected
-    by usage_middleware. Both kinds of runs produce the same report, so a single agent and
-    different workflows can be compared.
+    by usage_middleware.
     """
 
     def __init__(self, judge_client, config, max_answer_words, scope_guard=None):
@@ -134,7 +128,7 @@ class EvaluateService:
             judge_client: FoundryChatClient whose model deployment is used as the LLM judge.
             config: content of config.yaml; the "evaluation" section is used.
             max_answer_words: word limit of the final answer, as set in the system prompt
-                of the evaluated agent or workflow manager.
+                of the concierge.
             scope_guard: ScopeGuard that checks every test prompt before the run, as in the chat.
                 None runs every prompt without a check.
         """
@@ -142,7 +136,6 @@ class EvaluateService:
         self.judge_client = judge_client
         self.scope_guard = scope_guard
         self.max_answer_words = max_answer_words
-        self.test_cases_path = settings["test_cases_path"]
         self.concierge_test_cases_path = settings.get("concierge_test_cases_path")
         self.output_dir = settings["output_dir"]
         self.final_answer_evaluators = settings["final_answer_evaluators"]
@@ -152,18 +145,12 @@ class EvaluateService:
         # Add this instance to the middleware of every evaluated agent
         self.usage_middleware = TokenUsageMiddleware()
 
-    def load_test_cases(self):
-        """Read the test prompts (see inputs/evaluation_prompts.yaml for the format)."""
-        with open(self.test_cases_path, "r", encoding="utf-8") as file:
-            return yaml.safe_load(file)["test_cases"]
-
     # ------------------------------------------------------------------ token usage
-    def count_workflow_tokens(self):
+    def count_agent_tokens(self):
         """Sum the token usage of all agents recorded since the last reset.
 
         Returns {"total": {...}, "per_agent": {agent_name: {...}}}. Every entry holds the
-        token counts (TOKEN_FIELDS) and the number of agent calls. A single agent gives
-        one entry in "per_agent".
+        token counts (TOKEN_FIELDS) and the number of agent calls.
         """
         per_agent = {}
         total_usage = None
@@ -178,44 +165,13 @@ class EvaluateService:
             "per_agent": per_agent,
         }
 
-    # ------------------------------------------------------------------ runs
-    async def run_workflow(self, workflow, query):
-        """Run the workflow once and return its result, final answer, duration and token usage."""
-        self.usage_middleware.reset()
-        started = time.perf_counter()
-        workflow_result = await workflow.run(query)
-        duration_seconds = time.perf_counter() - started
-
-        return {
-            "workflow_result": workflow_result,
-            "final_answer": self._final_answer_text(workflow_result),
-            "duration_seconds": round(duration_seconds, 1),
-            "token_usage": self.count_workflow_tokens(),
-        }
-
-    async def run_agent(self, agent, query):
-        """Run the single agent once and return its response, final answer, called tools, duration and token usage."""
-        self.usage_middleware.reset()
-        started = time.perf_counter()
-        # No session: every test case is an independent conversation
-        response = await agent.run(query)
-        duration_seconds = time.perf_counter() - started
-
-        return {
-            "response": response,
-            "final_answer": response.text,
-            "called_tools": self.count_tool_calls(response),
-            "duration_seconds": round(duration_seconds, 1),
-            "token_usage": self.count_workflow_tokens(),
-        }
-
+    # ------------------------------------------------------------------ subagents
     @staticmethod
     def count_tool_calls(response):
         """Return {tool name: number of calls} for the tool calls found in an agent response.
 
-        This is the single agent's counterpart of the agents called in a workflow: it shows
-        which tools the agent decided to use. Server-side tools appear only when the service
-        reports their calls in the response.
+        It shows which tools a subagent decided to use. Server-side tools appear only when the
+        service reports their calls in the response.
         """
         calls = {}
         for message in response.messages:
@@ -225,76 +181,6 @@ class EvaluateService:
                     tool_name = getattr(content, name_attribute, None) or "unknown"
                     calls[tool_name] = calls.get(tool_name, 0) + 1
         return calls
-
-    # ------------------------------------------------------------------ workflow evaluation
-    async def evaluate_final_answer(self, workflow, workflow_result, eval_name):
-        """Score the final answer of the workflow with the Foundry evaluators (LLM judge)."""
-        results = await evaluate_workflow(
-            workflow=workflow,
-            workflow_result=workflow_result,
-            evaluators=self._foundry_evals(self.final_answer_evaluators),
-            eval_name=eval_name,
-            include_per_agent=False,
-        )
-        return self._results_to_dict(results[0])
-
-    async def evaluate_agents(self, workflow, workflow_result, eval_name):
-        """Score every specialist agent of the workflow separately: the steps that led to the final answer.
-
-        Each agent is scored with its own evaluators from agent_evaluators; every call of the
-        agent is one item. evaluate_workflow applies one set of evaluators to all agents and
-        does not pass a context, so the items are built here from the workflow events.
-        The result holds one entry per agent under "agents".
-        """
-        items_by_agent = {}
-        for event in workflow_result:
-            if event.type != "executor_completed":
-                continue
-            # The manager is not a workflow executor; the specialists run in agent executors
-            executor = workflow.executors.get(event.executor_id)
-            if not isinstance(executor, AgentExecutor):
-                continue
-
-            responses = event.data if isinstance(event.data, list) else [event.data]
-            for response in responses:
-                if not isinstance(response, AgentExecutorResponse):
-                    continue
-                # The instruction the agent received: the user messages of its conversation
-                query_messages = [m for m in response.full_conversation if m.role == "user"]
-                item = self._agent_item(
-                    query_messages or response.full_conversation, response.agent_response, executor.agent
-                )
-                items_by_agent.setdefault(event.executor_id, []).append(item)
-
-        return await self._evaluate_agent_items(items_by_agent, eval_name)
-
-    # ------------------------------------------------------------------ single agent evaluation
-    async def evaluate_agent_final_answer(self, query, response, eval_name):
-        """Score the single agent's final answer with the Foundry evaluators (LLM judge).
-
-        Same evaluators and same input as evaluate_final_answer for a workflow (the request
-        and the answer text, no system prompt, no tool calls and no tool definitions), so the
-        two can be compared. The agent's tool calls are scored by evaluate_agent_work.
-        """
-        # evaluate_workflow judges only the text of the final output; given the agent and its full
-        # response, evaluate_agent would also show the judge the tool calls, results and definitions
-        answer = AgentResponse(messages=[Message("assistant", [response.text])])
-        results = await evaluate_agent(
-            queries=query,
-            responses=answer,
-            evaluators=self._foundry_evals(self.final_answer_evaluators),
-            eval_name=eval_name,
-        )
-        return self._results_to_dict(results[0])
-
-    async def evaluate_agent_work(self, agent, query, response, eval_name):
-        """Score how the single agent worked, its function tool calls included.
-
-        Counterpart of evaluate_agents for a workflow: the agent's evaluators come from
-        agent_evaluators and the result has the same format.
-        """
-        item = self._agent_item([Message("user", [query])], response, agent)
-        return await self._evaluate_agent_items({agent.name: [item]}, eval_name)
 
     async def _evaluate_agent_items(self, items_by_agent, eval_name):
         """Score the items of every agent with the agent's evaluators; one Foundry evaluation run per agent.
@@ -322,14 +208,12 @@ class EvaluateService:
         return self._results_to_dict(results)
 
     # ------------------------------------------------------------------ rule checks
-    def check_final_answer(self, final_answer, test_case, called_agents=None, called_tools=None):
+    def check_final_answer(self, final_answer, test_case, called_agents):
         """Run the rule checks on the final answer and on the routing; no model calls.
 
         The answer length is always checked. The optional test case fields expected_keywords
-        and expected_answer add one check each. The routing checks depend on what was run:
-        expected_agents and unexpected_agents are checked only when called_agents is given
-        (a workflow), expected_tools and unexpected_tools only when called_tools is given
-        (a single agent).
+        and expected_answer add one check each, and so do expected_agents and unexpected_agents,
+        which compare the routing with the agents that were called.
         """
         checks = []
 
@@ -353,7 +237,7 @@ class EvaluateService:
             found = expected_answer.translate(PLAIN_QUOTES) in final_answer.translate(PLAIN_QUOTES)
             add_check("expected_answer", found, f"expected: {expected_answer}")
 
-        if called_agents is not None and "expected_agents" in test_case:
+        if "expected_agents" in test_case:
             not_called = [a for a in test_case["expected_agents"] if a not in called_agents]
             add_check(
                 "expected_agents",
@@ -361,114 +245,11 @@ class EvaluateService:
                 f"not called: {not_called}" if not_called else "all expected agents called",
             )
 
-        if called_agents is not None and "unexpected_agents" in test_case:
+        if "unexpected_agents" in test_case:
             called = [a for a in test_case["unexpected_agents"] if a in called_agents]
             add_check("unexpected_agents", not called, f"called: {called}" if called else "none called")
 
-        if called_tools is not None and "expected_tools" in test_case:
-            not_called = [t for t in test_case["expected_tools"] if t not in called_tools]
-            add_check(
-                "expected_tools",
-                not not_called,
-                f"not called: {not_called}" if not_called else "all expected tools called",
-            )
-
-        if called_tools is not None and "unexpected_tools" in test_case:
-            called = [t for t in test_case["unexpected_tools"] if t in called_tools]
-            add_check("unexpected_tools", not called, f"called: {called}" if called else "none called")
-
         return checks
-
-    # ------------------------------------------------------------------ test cases
-    async def evaluate_test_case(self, workflow, test_case, workflow_name):
-        """Run one test case through the workflow and evaluate the run.
-
-        A failed run or a failed evaluation is recorded in the returned record instead of
-        raised, so one error does not lose the results of the other test cases.
-        """
-        record = {"id": test_case["id"], "query": test_case["query"]}
-        # The agents get today's date in front of the query, as in the chat
-        task = add_todays_date(test_case["query"])
-
-        scope = None
-        try:
-            scope = await self._check_scope(record, test_case)
-            if scope is not None and not scope.in_scope:
-                return self._refused_record(record, test_case, scope, called_agents=[])
-            run = await self.run_workflow(workflow, task)
-        except Exception as error:
-            record["error"] = f"{type(error).__name__}: {error}"
-            # Tokens used before the failure still count
-            record["token_usage"] = self._add_scope_usage(self.count_workflow_tokens(), scope)
-            return record
-
-        workflow_result = run.pop("workflow_result")
-        record.update(self._add_scope_run(run, scope))
-
-        called_agents = list(record["token_usage"]["per_agent"])
-        record["rule_checks"] = self.check_final_answer(record["final_answer"], test_case, called_agents)
-
-        # The evaluation name is shown in the Foundry portal
-        eval_name = f"{workflow_name} - {test_case['id']}"
-        if test_case.get("judge_final_answer", True):
-            record["final_answer_evaluation"] = await self._run_evaluation(
-                self.evaluate_final_answer(workflow, workflow_result, eval_name)
-            )
-        else:
-            record["final_answer_evaluation"] = self._skipped_evaluation()
-        if self.agent_evaluation_enabled:
-            # Without a specialist call (e.g. a refused request) the evaluation is skipped
-            record["agent_evaluation"] = await self._run_evaluation(
-                self.evaluate_agents(workflow, workflow_result, eval_name)
-            )
-
-        return record
-
-    async def evaluate_agent_test_case(self, agent, test_case):
-        """Run one test case through the single agent and evaluate the run.
-
-        The record has the same format as the one of evaluate_test_case, plus "called_tools".
-        The final answer and the agent's work are scored as for a workflow, and the rule
-        checks cover the tools the agent called instead of the agents of a workflow. Errors
-        are recorded instead of raised.
-        """
-        record = {"id": test_case["id"], "query": test_case["query"]}
-        # The agent and the judge get today's date in front of the query, as in a workflow run
-        task = add_todays_date(test_case["query"])
-
-        scope = None
-        try:
-            scope = await self._check_scope(record, test_case)
-            if scope is not None and not scope.in_scope:
-                return self._refused_record(record, test_case, scope, called_tools={})
-            run = await self.run_agent(agent, task)
-        except Exception as error:
-            record["error"] = f"{type(error).__name__}: {error}"
-            # Tokens used before the failure still count
-            record["token_usage"] = self._add_scope_usage(self.count_workflow_tokens(), scope)
-            return record
-
-        response = run.pop("response")
-        record.update(self._add_scope_run(run, scope))
-
-        record["rule_checks"] = self.check_final_answer(
-            record["final_answer"], test_case, called_tools=record["called_tools"]
-        )
-
-        # The evaluation name is shown in the Foundry portal
-        eval_name = f"{agent.name} - {test_case['id']}"
-        if test_case.get("judge_final_answer", True):
-            record["final_answer_evaluation"] = await self._run_evaluation(
-                self.evaluate_agent_final_answer(task, response, f"{eval_name} - final answer")
-            )
-        else:
-            record["final_answer_evaluation"] = self._skipped_evaluation()
-        if self.agent_evaluation_enabled:
-            record["agent_evaluation"] = await self._run_evaluation(
-                self.evaluate_agent_work(agent, task, response, eval_name)
-            )
-
-        return record
 
     # ------------------------------------------------------------------ concierge (concierge_agent_and_eval.py)
     def load_concierge_test_cases(self):
@@ -486,7 +267,7 @@ class EvaluateService:
         concierge's previous reply as context; a refused message ends the conversation, because the
         concierge never sees it.
 
-        The record has the format of evaluate_test_case, plus "turns" (every message with its reply and
+        The record holds the run and its evaluations, "turns" (every message with its reply and
         scope check) and "subagent_calls". The final answer is the last reply. The rule checks cover it
         and the subagents called in the whole conversation, the LLM judge sees the whole conversation,
         and every subagent call is scored with the subagent's evaluators from agent_evaluators.
@@ -535,14 +316,14 @@ class EvaluateService:
             record["turns"] = turns
             record["error"] = f"{type(error).__name__}: {error}"
             # Tokens used before the failure still count
-            record["token_usage"] = self._add_concierge_scope_usage(self.count_workflow_tokens(), scopes)
+            record["token_usage"] = self._add_concierge_scope_usage(self.count_agent_tokens(), scopes)
             return record
 
         record["turns"] = turns
         record["final_answer"] = turns[-1]["reply"]
         # The scope checks are inside the measured time: in the chat the user waits for them too
         record["duration_seconds"] = round(time.perf_counter() - started, 1)
-        record["token_usage"] = self._add_concierge_scope_usage(self.count_workflow_tokens(), scopes)
+        record["token_usage"] = self._add_concierge_scope_usage(self.count_agent_tokens(), scopes)
         record["subagent_calls"] = self._concierge_subagent_calls(call_recorder)
         if scopes:
             # The check that decided: the refusal, or the check of the first message
@@ -553,7 +334,8 @@ class EvaluateService:
 
         # The evaluation name is shown in the Foundry portal
         eval_name = f"{workflow_name} - {test_case['id']}"
-        # A refusal is not judged: the judge does not know the assistant's scope (see _refused_record)
+        # A refusal is not judged: the judge does not know the assistant's scope and would score a correct
+        # refusal as a failed task
         if not refused and test_case.get("judge_final_answer", True):
             record["final_answer_evaluation"] = await self._run_evaluation(
                 self.evaluate_concierge_final_answer(conversation, f"{eval_name} - final answer")
@@ -571,19 +353,18 @@ class EvaluateService:
     async def evaluate_concierge_final_answer(self, conversation, eval_name):
         """Score the concierge's last reply with the final-answer evaluators, in the context of the conversation.
 
-        The item holds the user's messages and the concierge's replies, text only, as for the other set-ups.
+        The item holds the user's messages and the concierge's replies, text only.
         The judge gets everything up to the last user message as the query and the last reply as the
-        response (the agent evaluators receive both as message lists). With one message this is the same
-        input as evaluate_agent_final_answer; evaluate_agent cannot take earlier turns, so the item is built here.
+        response (the agent evaluators receive both as message lists). evaluate_agent
+        cannot take earlier turns, so the item is built here.
         """
         return await self._evaluate_items([EvalItem(conversation=conversation)], self.final_answer_evaluators, eval_name)
 
     async def evaluate_concierge_subagents(self, call_recorder, eval_name):
         """Score every subagent call of a concierge conversation with the subagent's evaluators.
 
-        Counterpart of evaluate_agents for the Magentic workflow, with the same result format: one item
-        per call, holding the task the concierge wrote (with the date line), the subagent's reply with its
-        function tool calls and, as context, what its tools returned. The concierge itself is not scored
+        One item per call, holding the task the concierge wrote (with the date line), the subagent's
+        reply with its function tool calls and, as context, what its tools returned. The concierge itself is not scored
         here: its routing is checked by the rule checks and its answer by the final-answer judge.
         """
         items_by_agent = {}
@@ -622,60 +403,6 @@ class EvaluateService:
         print(turn["reply"])
         print("=" * 50)
         print(f"\nYou: {next_message}")
-
-    # ------------------------------------------------------------------ scope guard
-    async def _check_scope(self, record, test_case):
-        """Run the scope guard on the test prompt, as the chat does; None without a guard.
-
-        The check is stored in record["scope_guard"]. A prompt is checked as the user wrote it,
-        without the date line.
-        """
-        # Tokens of the previous test case must not count when this one fails before its run
-        self.usage_middleware.reset()
-        if self.scope_guard is None:
-            return None
-        scope = await self.scope_guard.check(test_case["query"])
-        scope.print_line()
-        record["scope_guard"] = scope.as_dict()
-        return scope
-
-    def _add_scope_usage(self, token_usage, scope):
-        """Add the scope guard's tokens to the token usage of a run, as one more entry next to the agents."""
-        if scope is None or scope.skipped:
-            return token_usage
-        guard = self._usage_to_dict(scope.usage, 1)
-        return {
-            "total": self._sum_counts([token_usage["total"], guard]),
-            "per_agent": {SCOPE_GUARD_NAME: guard, **token_usage["per_agent"]},
-        }
-
-    def _add_scope_run(self, run, scope):
-        """Add the scope guard's tokens and duration to a finished run: in the chat the user waits for both."""
-        if scope is None or scope.skipped:
-            return run
-        run["token_usage"] = self._add_scope_usage(run["token_usage"], scope)
-        run["duration_seconds"] = round(run["duration_seconds"] + scope.duration_seconds, 1)
-        return run
-
-    def _refused_record(self, record, test_case, scope, called_agents=None, called_tools=None):
-        """Complete the record of a test prompt that the scope guard refused: no agent ran.
-
-        The rule checks run on the refusal as on any final answer, so a travel prompt refused by
-        mistake fails its expected_agents / expected_tools check. The LLM judge is skipped: there is
-        no workflow or agent response to give it.
-        """
-        record["final_answer"] = self.scope_guard.refusal
-        record["duration_seconds"] = scope.duration_seconds
-        record["token_usage"] = self._add_scope_usage(self.count_workflow_tokens(), scope)
-        if called_tools is not None:
-            record["called_tools"] = called_tools
-        record["rule_checks"] = self.check_final_answer(
-            record["final_answer"], test_case, called_agents=called_agents, called_tools=called_tools
-        )
-        record["final_answer_evaluation"] = self._skipped_evaluation()
-        if self.agent_evaluation_enabled:
-            record["agent_evaluation"] = self._skipped_evaluation()
-        return record
 
     # ------------------------------------------------------------------ report
     def create_report(self, workflow_name, case_records):
@@ -773,8 +500,6 @@ class EvaluateService:
             outcome = "travel request" if scope["in_scope"] else "refused, no agent ran"
             failed = f", check failed: {scope['error']}" if scope["error"] else ""
             print(f"[EVAL] Scope guard: {outcome} ({scope['duration_seconds']} s{failed})")
-        if "called_tools" in record:
-            print(f"[EVAL] Tools called: {record['called_tools'] or 'none'}")
         for check in record["rule_checks"]:
             print(f"[EVAL] {'✅' if check['passed'] else '❌'} {check['name']}: {check['details']}")
 
@@ -886,18 +611,6 @@ class EvaluateService:
         except Exception as error:
             print(f"[EVAL] Evaluation failed: {error}")
             return {"status": "error", "error": f"{type(error).__name__}: {error}", "items": [], "agents": {}}
-
-    @staticmethod
-    def _final_answer_text(workflow_result):
-        """Return the text of the last workflow output, '' when the workflow produced none."""
-        outputs = workflow_result.get_outputs()
-        if not outputs:
-            return ""
-
-        final_output = outputs[-1]
-        if isinstance(final_output, list):
-            return " ".join(str(getattr(message, "text", message)) for message in final_output)
-        return str(getattr(final_output, "text", final_output))
 
     @staticmethod
     def _usage_to_dict(usage, calls):

@@ -1,6 +1,5 @@
 """Middleware shared by the scripts that run the agents."""
 
-import copy
 import json
 from collections.abc import Mapping
 
@@ -8,8 +7,6 @@ from agent_framework import AgentContext, AgentMiddleware, FunctionInvocationCon
 
 from utils.utils import TODAYS_DATE_PREFIX, add_todays_date
 
-# Contents of an agent's own tool loop: the function call and its raw result
-TOOL_CONTENT_TYPES = {"function_call", "function_result"}
 # Characters of an agent's reply shown by log_agent_replies
 REPLY_PREVIEW_CHARS = 1500
 # Characters of the content filter results shown by BlockedReplyMonitor
@@ -28,41 +25,11 @@ async def log_tool_calls(context: FunctionInvocationContext, call_next):
     print(f"[TOOL] <- {context.function.name}: {str(result)[:200]}")
 
 
-async def log_manager_decisions(context: AgentContext, call_next):
-    """Agent middleware for the Magentic manager: print the decision of every progress check.
-
-    At the start of each round the orchestrator asks the manager for a progress ledger (JSON):
-    is the request satisfied, is the team making progress, which agent goes next and with what
-    instruction. The manager's other replies (facts, plan, final answer) are skipped.
-    """
-    await call_next()
-
-    ledger = _parse_progress_ledger(getattr(context.result, "text", None) or "")
-    if ledger is None:
-        return
-
-    def field(name, key):
-        item = ledger.get(name)
-        return item.get(key) if isinstance(item, dict) else None
-
-    if field("is_request_satisfied", "answer"):
-        print(f"[MANAGER] Request satisfied: {field('is_request_satisfied', 'reason')}")
-        return
-
-    print(
-        f"[MANAGER] Next agent: {field('next_speaker', 'answer')} "
-        f"(progress: {field('is_progress_being_made', 'answer')}, loop: {field('is_in_loop', 'answer')})"
-    )
-    print(f"[MANAGER]   Why: {field('next_speaker', 'reason')}")
-    print(f"[MANAGER]   Instruction: {field('instruction_or_question', 'answer')}")
-
-
 async def log_agent_replies(context: AgentContext, call_next):
-    """Agent middleware for the specialist agents: print what the agent sent back to the manager
-    (Magentic) or to the concierge (concierge subagents).
+    """Agent middleware for the subagents: print what the subagent sent back to the concierge.
 
-    The reply is what the manager or the concierge bases its next step on. A reasoning summary
-    is printed too when the model returned one.
+    The reply is what the concierge bases its next step on. A reasoning summary is printed too
+    when the model returned one.
     """
     await call_next()
 
@@ -84,7 +51,7 @@ def _print_agent_reply(agent_name, response):
 def on_final_response(context: AgentContext, handle):
     """Call handle(response) with the agent's final response, also when the run streams.
 
-    In a non-streaming run (Magentic) context.result is the response. In a streaming run (an agent
+    In a non-streaming run (the concierge) context.result is the response. In a streaming run (an agent
     called as a tool: as_tool() always streams) it is a ResponseStream, and the final response exists
     only after the caller has read the stream, so handle runs as a result hook of the stream.
     Diagnostics must never break a run, so an error in handle is only printed.
@@ -127,21 +94,6 @@ async def log_delegations(context: FunctionInvocationContext, call_next):
     task = arguments.get("task") if isinstance(arguments, Mapping) else getattr(arguments, "task", arguments)
     print(f"[CONCIERGE] -> {context.function.name}: {task}")
     await call_next()
-
-
-def _parse_progress_ledger(text):
-    """Return the progress ledger found in the manager's reply, or None when the reply is not one."""
-    start = text.find("{")
-    if start == -1:
-        return None
-    try:
-        # raw_decode reads the first JSON object and ignores anything after it
-        ledger, _ = json.JSONDecoder().raw_decode(text[start:])
-    except ValueError:
-        return None
-    if isinstance(ledger, dict) and "next_speaker" in ledger:
-        return ledger
-    return None
 
 
 class BlockedReplyMonitor(AgentMiddleware):
@@ -244,28 +196,3 @@ def _collect_filter_fields(node, path, found):
     elif isinstance(node, list):
         for index, item in enumerate(node):
             _collect_filter_fields(item, f"{path}{index}.", found)
-
-
-async def drop_foreign_tool_contents(context: AgentContext, call_next):
-    """Agent middleware: remove other agents' function calls and results from the incoming messages.
-
-    A group chat workflow shares every agent's reply with the other agents, including the
-    function call and its raw result. An agent that continues its server-side conversation
-    sends such a result without the matching call, which the service rejects with
-    "No tool call found for function call output". The agents only need each other's text
-    answers, so the tool contents are dropped. The agent's own tool loop runs below this
-    middleware and is not affected.
-    """
-    cleaned_messages = []
-    for message in context.messages:
-        contents = [content for content in message.contents if content.type not in TOOL_CONTENT_TYPES]
-        if len(contents) == len(message.contents):
-            cleaned_messages.append(message)
-        elif contents:
-            # Copy: the same Message object is shared with the other agents and the workflow events
-            message = copy.copy(message)
-            message.contents = contents
-            cleaned_messages.append(message)
-
-    context.messages[:] = cleaned_messages
-    await call_next()

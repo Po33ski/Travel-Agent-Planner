@@ -88,9 +88,8 @@ class MemoryExtractor:
     """Proposes what to remember from a finished concierge chat: profile updates and trips.
 
     A small model (gpt-5-mini, concierge_memory in config.yaml) reads the chat and the current profile and
-    answers with structured output, as the scope guard does. It replaces the Azure AI Language summary and
-    key phrases that the Magentic chat uses: these give free text, the concierge needs fields (interests,
-    budget, citizenship, places recommended and places visited apart).
+    answers with structured output, as the scope guard does. A summary or key phrases would give free
+    text; the concierge needs fields (interests, budget, citizenship, places recommended and places visited apart).
     """
 
     def __init__(self, chat_client, config: dict):

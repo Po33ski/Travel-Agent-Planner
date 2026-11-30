@@ -8,7 +8,6 @@ param llmTerraModelDeploymentName string = '${projectPrefix}-llm-terra-deploy'
 param llmMiniModelDeploymentName string = '${projectPrefix}-llm-mini-deploy'
 param embeddingModelDeploymentName string = '${projectPrefix}-embedding-deploy'
 param aiSearchName string = '${projectPrefix}-aisearch'
-param languageName string = '${projectPrefix}-language'
 // Storage account names: 3-24 lowercase letters and digits, globally unique
 param storageName string = take(toLower(replace('${projectPrefix}st', '-', '')), 24)
 param blobContainerName string = 'travel-guide'
@@ -20,11 +19,9 @@ param knowledgeBaseConnectionName string = '${knowledgeBaseName}-mcp'
 // Object ID of the user who runs rag_setup.py: az ad signed-in-user show --query id -o tsv
 param userPrincipalId string
 param location string = resourceGroup().location
-param speechName string = '${projectPrefix}-speech'
 // Cosmos DB account names: 3-44 lowercase letters, digits and hyphens, globally unique
 param cosmosDbAccountName string = '${projectPrefix}-cosmos'
 param databaseName string = '${projectPrefix}-cosmosdb'
-param containerName string = '${projectPrefix}-container'
 // Long-term memory of the concierge chat: profile and trips of every user, and the chats saved for fine-tuning
 param memoryContainerName string = '${projectPrefix}-memory'
 param fineTuningContainerName string = '${projectPrefix}-finetuning'
@@ -258,46 +255,6 @@ resource kbConnection 'Microsoft.CognitiveServices/accounts/projects/connections
 }
 
 /*
-  Azure AI Speech service for speech-to-text, text-to-speech, and speech translation
-*/
-resource speech 'Microsoft.CognitiveServices/accounts@2026-05-01' = {
-  name: speechName
-  location: location
-  identity: {
-    type: 'SystemAssigned'
-  }
-  sku: {
-    name: 'F0'
-  }
-  kind: 'SpeechServices'
-  properties: {
-    customSubDomainName: speechName
-    disableLocalAuth: false
-  
-  }
-}
-
-/*
-  Azure AI Language service for Natural Language Processing (NLP)
-  Provides: Language detection, PII redaction, NER, key phrase extraction, sentiment analysis
-*/
-resource language 'Microsoft.CognitiveServices/accounts@2026-05-01' = {
-  name: languageName
-  location: location
-  identity: {
-    type: 'SystemAssigned'
-  }
-  sku: {
-    name: 'F0' // Free tier, change to 'S0' for production use
-  }
-  kind: 'TextAnalytics'  // Language service uses 'TextAnalytics' kind
-  properties: {
-    customSubDomainName: languageName
-    disableLocalAuth: false
-  }
-}
-
-/*
   Azure Cosmos DB for long-term conversation history storage
   Using Free Tier when available (25GB storage + 1000 RU/s free)
 */
@@ -340,51 +297,6 @@ resource cosmosDatabase 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2026
     }
     options: {
       throughput: 1000  // This will be FREE under the free tier (first 1000 RU/s)
-    }
-  }
-}
-
-// Container for conversation threads with optimized partition key for chat history
-resource cosmosContainer 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2026-03-15' = {
-  parent: cosmosDatabase
-  name: containerName
-  properties: {
-    resource: {
-      id: containerName
-      partitionKey: {
-        paths: [
-          '/userId'     // Partition by user ID for efficient querying of user history
-        ]
-        kind: 'Hash'
-      }
-      indexingPolicy: {
-        indexingMode: 'consistent'
-        includedPaths: [
-          {
-            path: '/*'  // Index all fields for flexible querying
-          }
-        ]
-        excludedPaths: [
-          {
-            path: '/"_etag"/?'  // Exclude etag from indexing
-          }
-        ]
-        // Add composite indexes for time-based queries
-        compositeIndexes: [
-          [
-            {
-              path: '/userId'
-              order: 'ascending'
-            }
-            {
-              path: '/last_updated'  // set by CosmosMemory on every save
-              order: 'descending'
-            }
-          ]
-        ]
-      }
-      // Optional: Add TTL for automatic cleanup of old conversations (90 days)
-      defaultTtl: 7776000  // 90 days in seconds (comment out if you want to keep forever)
     }
   }
 }
@@ -601,7 +513,7 @@ resource userToKeyVault 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 
 // Read and write Cosmos DB items with Entra ID (the concierge chat). Cosmos DB has its own data-plane RBAC:
 // the assignment is a child of the account, not a Microsoft.Authorization role assignment.
-// The Magentic chat still uses the account key (COSMOSDB-PRIMARY-KEY), so local auth stays enabled.
+// No script uses the account key.
 resource userToCosmosData 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2026-03-15' = {
   parent: cosmosDbAccount
   name: guid(cosmosDbAccount.id, userPrincipalId, cosmosDataContributorRoleId)
@@ -628,21 +540,17 @@ var settingSecrets = {
   'BLOB-CONTAINER-NAME': container.name
   'KNOWLEDGE-BASE-NAME': knowledgeBaseName
   'KNOWLEDGE-BASE-CONNECTION-NAME': kbConnection.name
-  'SPEECH-REGION': location
   // RAI policy deployment (management plane)
   'AZURE-SUBSCRIPTION-ID': subscription().subscriptionId
   'AZURE-RESOURCE-GROUP': resourceGroup().name
   'AZURE-COGNITIVE-ACCOUNT-NAME': aiFoundry.name
-  // Long-term user memory (CosmosMemory: Magentic chat; UserMemoryStore: concierge chat)
+  // Long-term user memory (UserMemoryStore)
   'COSMOSDB-ENDPOINT': 'https://${cosmosDbAccount.name}.documents.azure.com:443/'
   'COSMOSDB-DATABASE-NAME': cosmosDatabase.name
-  'COSMOSDB-CONTAINER-NAME': cosmosContainer.name
   'COSMOSDB-MEMORY-CONTAINER-NAME': memoryContainer.name
   'COSMOSDB-FINETUNING-CONTAINER-NAME': fineTuningContainer.name
   // Sign-in of the concierge chat (classes/user_sign_in_services.py); a client ID is not a secret
   'ENTRA-APP-CLIENT-ID': signInClientId
-  // NLP preprocessing (AzureNLPService)
-  'LANGUAGE-ENDPOINT': 'https://${language.name}.cognitiveservices.azure.com/'
 }
 
 resource settingSecret 'Microsoft.KeyVault/vaults/secrets@2026-02-01' = [for setting in items(settingSecrets): {
@@ -655,16 +563,6 @@ resource settingSecret 'Microsoft.KeyVault/vaults/secrets@2026-02-01' = [for set
 }]
 
 // Keys: read from the resources during deployment, so they never appear in code or outputs
-// The local client calls Speech
-resource speechKeySecret 'Microsoft.KeyVault/vaults/secrets@2026-02-01' = {
-  parent: keyVault
-  name: 'SPEECH-KEY'
-  properties: {
-    value: speech.listKeys().key1
-    contentType: 'text/plain'
-  }
-}
-
 // Search calls the embedding and chat models
 resource aoaiApiKeySecret 'Microsoft.KeyVault/vaults/secrets@2026-02-01' = {
   parent: keyVault
@@ -685,26 +583,6 @@ resource storageConnectionStringSecret 'Microsoft.KeyVault/vaults/secrets@2026-0
   }
 }
 
-
-// The local client calls the Language service (AzureNLPService)
-resource languageKeySecret 'Microsoft.KeyVault/vaults/secrets@2026-02-01' = {
-  parent: keyVault
-  name: 'LANGUAGE-KEY'
-  properties: {
-    value: language.listKeys().key1
-    contentType: 'text/plain'
-  }
-}
-
-// The local client reads and writes user profiles in Cosmos DB
-resource cosmosDbKeySecret 'Microsoft.KeyVault/vaults/secrets@2026-02-01' = {
-  parent: keyVault
-  name: 'COSMOSDB-PRIMARY-KEY'
-  properties: {
-    value: cosmosDbAccount.listKeys().primaryMasterKey
-    contentType: 'text/plain'
-  }
-}
 // Third-party API keys from .env
 resource visualCrossingApiKeySecret 'Microsoft.KeyVault/vaults/secrets@2026-02-01' = {
   parent: keyVault

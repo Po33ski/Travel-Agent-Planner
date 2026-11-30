@@ -39,8 +39,7 @@ from utils.utils import add_todays_date
 logging.getLogger("agent_framework").setLevel(logging.WARNING)
 
 # The whole chat is saved as one multi-turn fine-tuning example in the fine-tuning container of Cosmos DB.
-# Short stand-in for the concierge's full system prompt, different from the Magentic chat's one, so the
-# two kinds of examples can be told apart.
+# Short stand-in for the concierge's full system prompt.
 FINE_TUNING_SYSTEM_PROMPT = (
     "You are a travel concierge. You plan trips with the user step by step using a travel guide, "
     "web search, weather forecasts and hotel search, you suggest the next steps, and you never invent facts."
@@ -73,7 +72,7 @@ secret_client = SecretClient(vault_url=key_vault_url, credential=credential)
 secret_manager = SecretManager(secret_client)
 
 # Cosmos DB with Entra ID instead of the account key: the template gives the developer (az login) the
-# data-plane role "Cosmos DB Built-in Data Contributor". The Magentic chat still uses COSMOSDB-PRIMARY-KEY.
+# data-plane role "Cosmos DB Built-in Data Contributor".
 cosmos_db_client = CosmosClient(url=secret_manager.get_secret("COSMOSDB-ENDPOINT"), credential=credential)
 database_client = cosmos_db_client.get_database_client(secret_manager.get_secret("COSMOSDB-DATABASE-NAME"))
 memory_container = database_client.get_container_client(secret_manager.get_secret("COSMOSDB-MEMORY-CONTAINER-NAME"))
@@ -122,8 +121,8 @@ def create_agents(memory_provider: UserMemoryProvider) -> FoundryAgent:
     # Each subagent has its data tool and ask_user, the only way it talks to the user; its system
     # prompt limits the questions to its topic. The knowledge base (MCP) and web search run server-side,
     # so ragDataSubagent and webDataSubagent get only ask_user here.
-    # A subagent sees only the task the concierge wrote, never the chat, so drop_foreign_tool_contents
-    # (needed in the Magentic group chat) is not needed; add_todays_date_to_task gives it the date line.
+    # A subagent sees only the task the concierge wrote, never the chat; add_todays_date_to_task gives it
+    # the date line.
     subagent_middleware = [add_todays_date_to_task, blocked_reply_monitor, log_agent_replies, log_tool_calls]
 
     rag_data_subagent = FoundryAgent(

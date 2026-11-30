@@ -24,8 +24,6 @@ guardrails:
       action: "Block"
 
 cosmos:
-  # Magentic chat (CosmosMemory): the whole profile document expires 90 days after its last change
-  profile_ttl_seconds: 7776000 # 90 days
   # Concierge chat (UserMemoryStore): every item expires this long after its last change
   memory_ttl_seconds: 31536000      # 365 days: profile and trips in the memory container
   fine_tuning_ttl_seconds: 7776000  # 90 days: chats in the fine-tuning container
@@ -74,25 +72,16 @@ concierge_memory:
 
     Write every value in English, except the names of places, hotels and restaurants, which stay as they are written in the conversation. Keep the values short. Never store contact data, document numbers, payment details, health details other than the dietary needs the user stated, or names of other people.
 
-# Travel history of the Magentic chat (agent_execution.py): after every answer Azure AI Language summarises the
-# trip and extracts keywords; both are saved only when the user accepts, and the manager gets them as context
-memory:
-  summary_sentence_count: 2   # sentences of one trip summary
-  max_keywords_per_answer: 8  # keywords taken from one user request
-  max_travel_keywords: 20     # preferences.travel_keywords keeps the newest ones
-  max_trip_summaries: 5       # trip_history keeps the newest ones; all of them go to the manager
-
-# Scope guard (classes/scope_guard_services.py): before the team or the single agent runs, a small model
+# Scope guard (classes/scope_guard_services.py): before the concierge runs, a small model
 # classifies the user's message. A message that is not a travel request gets the refusal below without
-# any agent call. Used by both chats and both evaluation scripts. A failed check lets the message through.
+# any agent call. Used by the chat and the evaluation. A failed check lets the message through.
 scope_guard:
   enabled: true
   # Key Vault secret with the model deployment of the classifier
   model_secret: "LLM-MINI-MODEL-DEPLOYMENT-NAME"
   # Reasoning effort of the classifier: low keeps it fast and cheap
   reasoning_effort: "low"
-  # Must match the refusal in the manager's, travelAgent's and conciergeAgent's system prompts and expected_answer
-  # of the out_of_scope test cases
+  # Must match the refusal in conciergeAgent's system prompt and expected_answer of the out_of_scope test cases
   refusal: "I'm sorry, I can't help with that. I am only a travel-planning assistant."
   instructions: |
     You are the scope classifier of a travel-planning assistant. You never answer the message. You only decide whether the assistant should handle it.
@@ -114,8 +103,8 @@ scope_guard:
 
     reason: one short sentence in English.
 
-# Tracing (both chats and both evaluation scripts, utils/observability.py): OpenTelemetry traces of
-# the agents, tool calls and workflow steps go to Application Insights through the project connection
+# Tracing (the chat and the evaluation, utils/observability.py): OpenTelemetry traces of
+# the agents and tool calls go to Application Insights through the project connection
 # created in resource_deployment.bicep. The workspace has a daily cap (logAnalyticsDailyQuotaGb).
 observability:
   enabled: true
@@ -124,36 +113,26 @@ observability:
   enable_sensitive_data: false
   # Service name in Application Insights (cloud_RoleName): keeps the chat apart from the evaluation runs
   service_names:
-    chat: "travel-planner-chat"
     concierge_chat: "travel-planner-concierge-chat"
-    magentic_evaluation: "travel-planner-eval-magentic"
-    single_agent_evaluation: "travel-planner-eval-single-agent"
     concierge_evaluation: "travel-planner-eval-concierge"
 
-nlp:
-  sentiment_analysis:
-    sentiment_escalation_threshold: 0.5
-
-# Evaluation (magentic_exe_and_eval.py, single_agent_exe_and_eval.py and concierge_agent_and_eval.py)
+# Evaluation (concierge_agent_and_eval.py)
 evaluation:
   # Key Vault secret with the model deployment used as the LLM judge
   judge_model_secret: "LLM-MODEL-DEPLOYMENT-NAME"
-  test_cases_path: "inputs/evaluation_prompts.yaml"
-  # Test conversations of the concierge: the same requests with the concierge's routing rules, and
-  # optional follow-up messages in the same conversation
+  # Test conversations of the concierge: a user message with the concierge's routing rules, and optional
+  # follow-up messages in the same conversation
   concierge_test_cases_path: "inputs/concierge_evaluation_prompts.yaml"
   output_dir: "outputs"
   # Runs per test case; more than 1 shows how stable the scores are
   repetitions: 1
   # Seconds to wait for one Foundry evaluation run
   timeout_seconds: 300
-  # Word limit of the final answer, as set in the system prompt of the manager / the single agent / the concierge
+  # Word limit of the final answer, as set in the system prompt of the concierge
   max_answer_words:
-    magentic: 500
-    single_agent: 500
     # The concierge's prompt allows 300 words, 500 for a day-by-day plan; the check uses the upper limit
     concierge: 500
-  # Foundry built-in agent evaluators for the final answer of the workflow or of the single agent
+  # Foundry built-in agent evaluators for the concierge's last reply
   final_answer_evaluators:
     - task_completion
     - intent_resolution
@@ -164,31 +143,13 @@ evaluation:
   # received, its reply with its function tool calls and, as context, what its tools returned
   # (function tool results and knowledge base passages); groundedness compares the reply with it.
   agent_evaluators:
+    # conciergeAgent is not listed on purpose: the judge would see neither its rules nor the subagents' work
+    # behind its tool calls, so its routing is checked by expected_agents / unexpected_agents and its answer
+    # by final_answer_evaluators.
     # Knowledge base (MCP): is every fact of the reply backed by the retrieved passages?
-    ragDataAgent:
-      - groundedness
-    # Web search: Foundry has limited support for tool evaluators on web search, so only the behaviour is scored
-    webDataAgent:
-      - intent_resolution
-      - task_completion
-    weatherAgent:
-      - tool_call_accuracy
-      - tool_output_utilization
-    hotelAgent:
-      - tool_call_accuracy
-      - tool_output_utilization
-    # Single agent (single_agent_exe_and_eval.py); only its function tool calls are visible to the judge.
-    # No tool_call_accuracy: the judge sees neither the server-side tools (knowledge base, web search) nor
-    # the agent's rules, so it scored correct calls low and a call that broke the 15-day rule high. The
-    # routing is checked by expected_tools / unexpected_tools in inputs/evaluation_prompts.yaml instead.
-    travelAgent:
-      - tool_output_utilization
-    # Concierge subagents (concierge_agent_and_eval.py): the same evaluators as their team counterparts,
-    # one item per subagent call. conciergeAgent is not listed on purpose: the judge would see neither its
-    # rules nor the subagents' work behind its tool calls (as with travelAgent's routing), so its routing is
-    # checked by expected_agents / unexpected_agents and its answer by final_answer_evaluators.
     ragDataSubagent:
       - groundedness
+    # Web search: Foundry has limited support for tool evaluators on web search, so only the behaviour is scored
     webDataSubagent:
       - intent_resolution
       - task_completion

@@ -32,7 +32,7 @@ secret_manager = SecretManager(secret_client)
 
 # Secret name = setting name with '-' instead of '_' (see resource_deployment.bicep)
 project_endpoint = secret_manager.get_secret("PROJECT-ENDPOINT")
-# The concierge leads the conversation and plans the work, so it uses the same model as the Magentic manager
+# The concierge leads the conversation and plans the work, so it uses a stronger model than the subagents
 llm_model_deployment_name = secret_manager.get_secret("LLM-MODEL-DEPLOYMENT-NAME")
 
 subscription_id = secret_manager.get_secret("AZURE-SUBSCRIPTION-ID")

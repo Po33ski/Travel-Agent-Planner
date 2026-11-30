@@ -23,7 +23,7 @@ async def enable_tracing(agent, config: dict, script: str) -> bool:
 
     FoundryAgent.configure_azure_monitor() reads the connection string from the Application Insights
     connection of the Foundry project (resource_deployment.bicep) and sets up OpenTelemetry for the whole
-    process, so one call on any FoundryAgent covers every agent, tool call and workflow step.
+    process, so one call on any FoundryAgent covers every agent and tool call.
     `script` picks the service name from observability.service_names in config.yaml, which keeps the chat
     apart from the evaluation runs. Tracing never stops a run: when it can't be set up, the run goes on without it.
     """

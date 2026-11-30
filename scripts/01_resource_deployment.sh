@@ -1,7 +1,7 @@
 # First, create a resource group (if you haven't already)
 # All resources are deployed to the resource group's region. Switzerland North is the closest region to Poland
-# that supports every service in this project (Poland Central has no Speech service; Sweden Central and
-# Germany West Central are marked "high demand" for new Azure AI Search services).
+# that supports every service in this project (Sweden Central and Germany West Central are marked
+# "high demand" for new Azure AI Search services).
 az group create `
 --name aiagent-travel9871v6-rg `
 --location switzerlandnorth
