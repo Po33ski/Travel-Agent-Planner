@@ -98,8 +98,15 @@ class Turn:
 
 
 class ConversationRuntime:
-    def __init__(self, *, user_id: str, memory_provider: Any, question_timeout_seconds: float):
-        from utils.agent_middleware import BlockedReplyMonitor
+    def __init__(
+        self,
+        *,
+        user_id: str,
+        memory_provider: Any,
+        question_timeout_seconds: float,
+        max_questions_per_message: int,
+    ):
+        from utils.agent_middleware import BlockedReplyMonitor, QuestionGuard
 
         self.id = uuid.uuid4()
         self.user_id = user_id
@@ -108,6 +115,8 @@ class ConversationRuntime:
         self.memory_provider = memory_provider
         # One monitor per conversation: a shared one would mix the replies of different users
         self.blocked_reply_monitor = BlockedReplyMonitor()
+        # Also one per conversation: it counts the questions of the running turn
+        self.question_guard = QuestionGuard(max_questions_per_message)
         self.broker = QuestionBroker(question_timeout_seconds, self.emit)
         # The subagents' questions and the user's answers (filled by ask_user), for the memory extraction
         self.specialist_answers: list[dict] = []

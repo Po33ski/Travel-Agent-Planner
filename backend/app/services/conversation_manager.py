@@ -100,13 +100,14 @@ class ConversationManager:
             user_id=user.user_id,
             memory_provider=memory_provider,
             question_timeout_seconds=self.settings.question_timeout_seconds,
+            max_questions_per_message=services.config["specialist_questions"]["max_per_message"],
         )
         hooks = ConciergeHooks(
             ask_user_tool=lambda topic, specialist: create_web_ask_user_tool(
                 topic, specialist, runtime.broker, runtime.specialist_answers
             ),
             blocked_reply_monitor=runtime.blocked_reply_monitor,
-            subagent_middleware=[PanelCollector(runtime)],
+            subagent_middleware=[runtime.question_guard, PanelCollector(runtime)],
             concierge_middleware=[DelegationTracker(runtime)],
         )
         runtime.agent = services.concierge_factory.create(hooks, memory_provider)

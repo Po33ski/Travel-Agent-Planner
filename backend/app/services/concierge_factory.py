@@ -3,8 +3,9 @@
 Same agents, descriptions, data tools and middleware as the console chat. What differs, on purpose:
 - ask_user is the web version (app/services/ask_user.py): the question goes to the browser and the subagent
   waits for the answer, instead of input() in the console.
-- Every conversation gets its own BlockedReplyMonitor and two more middleware: PanelCollector on the subagents
-  (weather and hotel data for the side panel) and DelegationTracker on the concierge (status events).
+- Every conversation gets its own BlockedReplyMonitor and QuestionGuard, and two more middleware: PanelCollector
+  on the subagents (weather and hotel data for the side panel) and DelegationTracker on the concierge (status
+  events).
 - All agents share one AIProjectClient instead of opening one connection per agent.
 
 Keep the agent names and descriptions in sync with execution/concierge_agent.py (CLAUDE.md, "Agent names").

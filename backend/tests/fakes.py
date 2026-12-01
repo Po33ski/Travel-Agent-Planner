@@ -239,6 +239,7 @@ def evaluation_config() -> dict[str, Any]:
         "cosmos": {"memory_ttl_seconds": 100, "fine_tuning_ttl_seconds": 100},
         "concierge_memory": {"max_trips_in_note": 5, "max_items_per_list": 10},
         "scope_guard": {"refusal": REFUSAL},
+        "specialist_questions": {"max_per_message": 3},
         "observability": {"enabled": False, "service_names": {}},
         "evaluation": {"max_answer_words": {"concierge": 500}},
     }

@@ -49,6 +49,7 @@ async def run_turn(
     try:
         await runtime.emit(TurnStartedEvent(conversation_id=runtime.id, turn_id=turn.id))
         runtime.blocked_reply_monitor.reset()
+        runtime.question_guard.reset()
 
         # The scope guard decides first. It gets the end of the concierge's previous reply, so a short answer
         # to it ("yes", "three days") counts as part of the travel conversation.
