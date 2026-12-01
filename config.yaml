@@ -103,6 +103,12 @@ scope_guard:
 
     reason: one short sentence in English.
 
+# Questions of the concierge's subagents to the user (QuestionGuard in utils/agent_middleware.py): the code makes
+# sure that the limits of the system prompts hold. Used by the chat and the evaluation.
+specialist_questions:
+  # Questions shown for one user message, from all subagents together. Further ask_user calls are skipped.
+  max_per_message: 3
+
 # Tracing (the chat and the evaluation, utils/observability.py): OpenTelemetry traces of
 # the agents and tool calls go to Application Insights through the project connection
 # created in resource_deployment.bicep. The workspace has a daily cap (logAnalyticsDailyQuotaGb).

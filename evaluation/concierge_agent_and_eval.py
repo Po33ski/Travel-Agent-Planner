@@ -22,6 +22,7 @@ from classes.evaluate_services import ConciergeCallRecorder, EvaluateService
 from classes.scope_guard_services import ScopeGuard
 from utils.agent_middleware import (
     BlockedReplyMonitor,
+    QuestionGuard,
     add_todays_date_to_task,
     log_agent_replies,
     log_delegations,
@@ -81,6 +82,8 @@ evaluate_service = EvaluateService(
 
 # Detects answers that the model refused or the content filter cut off
 blocked_reply_monitor = BlockedReplyMonitor()
+# As in the chat: limits the subagents' questions and drops ask_user calls that are not real questions
+question_guard = QuestionGuard(config["specialist_questions"]["max_per_message"])
 # Records every subagent call (task and response), so each call can be scored with the subagent's evaluators
 call_recorder = ConciergeCallRecorder()
 
@@ -103,6 +106,7 @@ def create_agents(usage_middleware) -> FoundryAgent:
         blocked_reply_monitor,
         log_agent_replies,
         log_tool_calls,
+        question_guard,
     ]
 
     rag_data_subagent = FoundryAgent(
@@ -180,7 +184,7 @@ async def run_evaluation(concierge_agent, test_cases, case_records):
 
             # Every test case is a new conversation (session) with the concierge
             record = await evaluate_service.evaluate_concierge_test_case(
-                concierge_agent, call_recorder, test_case, WORKFLOW_NAME
+                concierge_agent, call_recorder, test_case, WORKFLOW_NAME, question_guard=question_guard
             )
             record["repetition"] = repetition
             case_records.append(record)

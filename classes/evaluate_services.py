@@ -259,7 +259,9 @@ class EvaluateService:
         with open(self.concierge_test_cases_path, "r", encoding="utf-8") as file:
             return yaml.safe_load(file)["test_cases"]
 
-    async def evaluate_concierge_test_case(self, concierge_agent, call_recorder, test_case, workflow_name):
+    async def evaluate_concierge_test_case(
+        self, concierge_agent, call_recorder, test_case, workflow_name, question_guard=None
+    ):
         """Run one test conversation with the concierge and evaluate it.
 
         A test case is the first user message (query) plus optional follow_ups, sent one after another
@@ -271,7 +273,8 @@ class EvaluateService:
         scope check) and "subagent_calls". The final answer is the last reply. The rule checks cover it
         and the subagents called in the whole conversation, the LLM judge sees the whole conversation,
         and every subagent call is scored with the subagent's evaluators from agent_evaluators.
-        call_recorder is the ConciergeCallRecorder on the subagents. Errors are recorded instead of raised.
+        call_recorder is the ConciergeCallRecorder on the subagents; question_guard is the QuestionGuard on
+        them, reset before every message, as in the chat. Errors are recorded instead of raised.
         """
         record = {"id": test_case["id"], "query": test_case["query"]}
         follow_ups = test_case.get("follow_ups") or []
@@ -296,6 +299,8 @@ class EvaluateService:
                 previous_reply = turns[-1]["reply"] if turns else None
                 turn = {"user": user_message}
                 turns.append(turn)
+                if question_guard is not None:
+                    question_guard.reset()
 
                 if self.scope_guard is not None:
                     scope = await self.scope_guard.check(user_message, previous_reply=previous_reply)
