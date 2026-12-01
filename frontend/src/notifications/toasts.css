@@ -1,0 +1,115 @@
+/* The viewport is a manual popover, so the toasts show above an open modal dialog (both are in the top layer). */
+.toast-viewport {
+  position: fixed;
+  inset: auto;
+  top: calc(var(--header-h) + 0.5rem);
+  right: 1rem;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: min(380px, calc(100% - 2rem));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.toast-viewport:not(:popover-open):empty {
+  display: none;
+}
+
+.toast {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.75rem 0.35rem 0.9rem 1rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--info);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+  animation: toast-in 0.2s ease-out;
+}
+
+.toast--error {
+  border-left-color: var(--danger);
+}
+
+.toast--success {
+  border-left-color: var(--primary);
+}
+
+.toast__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast__message {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 550;
+}
+
+.toast__detail {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.toast__close {
+  width: 36px;
+  height: 36px;
+  margin-top: -0.35rem;
+}
+
+/* Shrinks over the 5 seconds the toast is shown */
+.toast__progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 3px;
+  background: currentColor;
+  opacity: 0.25;
+  transform-origin: left;
+  animation: toast-progress var(--toast-duration, 5000ms) linear forwards;
+}
+
+.toast--error .toast__progress {
+  background: var(--danger);
+  opacity: 0.6;
+}
+
+@keyframes toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Position only: a paused animation (background tab) must never leave the toast invisible */
+@keyframes toast-in {
+  from {
+    transform: translateY(-8px);
+  }
+}
+
+@media (max-width: 639px) {
+  .toast-viewport {
+    top: calc(env(safe-area-inset-top) + 0.5rem);
+    right: 0.5rem;
+    left: 0.5rem;
+    width: auto;
+  }
+}

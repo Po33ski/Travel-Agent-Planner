@@ -1,0 +1,45 @@
+# Back end of the Travel Planner on the Oracle VM, behind the Caddy of language-tutor (deploy/README.md).
+# deploy.sh tags the image to run as travel-planner-backend:current and starts this stack. By hand, from
+# ~/travel-planner:  docker compose ps   |   docker compose logs -f
+name: travel-planner
+
+services:
+  # The service name is also the host name on the proxy network: Caddy reaches the API as
+  # travel-planner-backend:8000. It must differ from every service of language-tutor (its back end is "backend"),
+  # or Caddy would send that project's traffic here as well.
+  travel-planner-backend:
+    image: travel-planner-backend:current
+    restart: unless-stopped
+    # Azure (service principal, Key Vault URL), CORS and the deployment settings; never in git
+    env_file: .env
+    # No published port: only Caddy, on the proxy network, reaches the API
+    networks:
+      - proxy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=4)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 3s
+    # uvicorn gets SIGTERM and finishes open requests within --timeout-graceful-shutdown (25 s)
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  # The default network of language-tutor's compose project, where its Caddy runs (PROXY_NETWORK in .env)
+  proxy:
+    name: ${PROXY_NETWORK:-language-tutor_default}
+    external: true

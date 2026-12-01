@@ -1,6 +1,7 @@
 """Middleware shared by the scripts that run the agents."""
 
 import json
+import re
 from collections.abc import Mapping
 
 from agent_framework import (
@@ -19,6 +20,9 @@ from utils.utils import TODAYS_DATE_PREFIX, add_todays_date
 REPLY_PREVIEW_CHARS = 1500
 # Characters of the content filter results shown by BlockedReplyMonitor
 FILTER_DETAILS_CHARS = 2000
+# Citation markers in a model's text: "\u30109:3\u2020source\u3011" (knowledge base) and the private-use form around
+# "cite". Brackets without the dagger are normal text (e.g. Japanese) and stay.
+CITATION_MARKERS = re.compile("[ \\t]*(?:\u3010[^\u3010\u3011]*\u2020[^\u3010\u3011]*\u3011|\ue200cite[^\ue200\ue201]*\ue201)")
 # The question tool of the concierge's subagents
 ASK_USER_TOOL_NAME = "ask_user"
 # A real question has one of these: ASCII, full-width, Arabic and Greek question mark
@@ -97,6 +101,25 @@ async def add_todays_date_to_task(context: AgentContext, call_next):
     await call_next()
 
 
+async def remove_citation_markers(context: AgentContext, call_next):
+    """Agent middleware for the concierge and its subagents: remove citation markers from the reply.
+
+    Foundry gives the model a marker such as "\u30109:3\u2020source\u3011" for every passage of the knowledge base and connects
+    the marker in the reply with the passage's file (url_citation annotation). Nothing here uses the annotations,
+    the file is in a private storage account, and a prompt does not keep the model from writing the markers.
+    Put it last among the agent middleware, so the others (log, evaluation) see the cleaned reply.
+    """
+    await call_next()
+    on_final_response(context, _remove_citation_markers)
+
+
+def _remove_citation_markers(response):
+    for message in getattr(response, "messages", None) or []:
+        for content in message.contents:
+            if content.type == "text" and content.text:
+                content.text = CITATION_MARKERS.sub("", content.text)
+
+
 async def log_delegations(context: FunctionInvocationContext, call_next):
     """Function middleware for the concierge: print every task it gives a subagent (agent as a tool).
 
@@ -106,6 +129,65 @@ async def log_delegations(context: FunctionInvocationContext, call_next):
     task = arguments.get("task") if isinstance(arguments, Mapping) else getattr(arguments, "task", arguments)
     print(f"[CONCIERGE] -> {context.function.name}: {task}")
     await call_next()
+
+
+class QuestionGuard(FunctionMiddleware):
+    """
+    Function middleware for the concierge's subagents: decides which ask_user calls reach the user.
+
+    The system prompts limit the questions, but nothing makes the model follow them: gpt-5-mini sometimes sends
+    many ask_user calls at once (multi_tool_use.parallel), the first one a real question and the others fillers
+    such as "Extra dummy to satisfy wrapper - ignore". Parallel calls cannot be turned off for a Foundry prompt
+    agent. So a call is rejected, without showing anything, when
+    - the user already got max_questions questions for this message, from all subagents together;
+    - its text is not a question (no question mark);
+    - another question of the same subagent run is still waiting for its answer.
+    A rejected call is not counted. Its result is {"skipped": true, "reason": ...}: the subagent goes on with its
+    defaults, as when the user skips a question.
+
+    One instance per conversation, shared by the four subagents. Call reset() before every user message.
+    """
+
+    def __init__(self, max_questions):
+        self.max_questions = max_questions
+        self._asked = 0
+        # Subagent runs with a question that waits for its answer
+        self._waiting_runs = set()
+
+    def reset(self):
+        """A new user message: the count starts again."""
+        self._asked = 0
+
+    async def process(self, context, call_next):
+        if context.function.name != ASK_USER_TOOL_NAME:
+            await call_next()
+            return
+
+        # The list of tools is created for each run of an agent, so it tells two runs of a subagent apart
+        run_id = id(context.tools) if context.tools is not None else id(context.function)
+        reason = self._reject_reason(run_id, context.arguments)
+        if reason is not None:
+            print(f"[QUESTION] Rejected, not shown to the user: {reason}")
+            context.result = [Content.from_text(json.dumps({"skipped": True, "reason": reason}))]
+            return
+
+        # No await between the check and these lines: parallel calls cannot pass the check together
+        self._asked += 1
+        self._waiting_runs.add(run_id)
+        try:
+            await call_next()
+        finally:
+            self._waiting_runs.discard(run_id)
+
+    def _reject_reason(self, run_id, arguments):
+        if self._asked >= self.max_questions:
+            return "The question limit for this message is reached. Go on without asking."
+        question = arguments.get("question") if isinstance(arguments, Mapping) else getattr(arguments, "question", None)
+        if not any(mark in str(question or "") for mark in QUESTION_MARKS):
+            return "This is not a question. Call ask_user only with a real question to the user, or not at all."
+        if run_id in self._waiting_runs:
+            return "Only one question at a time. Do not ask this one again; use the answer to the other question."
+        return None
 
 
 class QuestionGuard(FunctionMiddleware):

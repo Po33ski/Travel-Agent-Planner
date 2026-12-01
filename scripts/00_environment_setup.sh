@@ -1,8 +1,8 @@
 # Create a new environment
-python -m venv travelagent
+python -m venv tutorials
 
 # Identify the new environment's Python executable path
-travelagent\Scripts\activate
+tutorials\Scripts\activate
 
 # Install dependencies
 pip install -r requirements.txt

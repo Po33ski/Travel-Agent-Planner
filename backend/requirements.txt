@@ -1,0 +1,23 @@
+# Back end of the web app. The shared classes/ and utils/ of the web_app root need the Azure and Agent Framework
+# packages below: a subset of ../requirements.txt (no AI Search or Storage SDKs), so the
+# container image stays small. Keep the pinned versions equal to ../requirements.txt.
+
+# Shared code (classes/, utils/)
+pyyaml
+requests
+msal
+azure-identity
+azure-core
+azure-ai-projects>=2.0.0
+azure-keyvault-secrets==4.11.0
+azure-cosmos==4.16.1
+agent-framework-core>=1.19.0
+agent-framework-foundry>=1.13.1
+azure-monitor-opentelemetry
+
+# Web API
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic>=2.8
+pydantic-settings>=2.4
+PyJWT[crypto]>=2.10

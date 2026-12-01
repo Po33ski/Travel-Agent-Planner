@@ -1,0 +1,7 @@
+# Site of the Travel Planner API for the Caddy of language-tutor, which imports /etc/caddy/sites/*.caddy.
+# deploy.sh replaces __API_DOMAIN__ with API_DOMAIN from ~/travel-planner/.env, writes the result to
+# CADDY_SITES_DIR/travel-planner.caddy and reloads Caddy. Caddy gets and renews the Let's Encrypt certificate for the
+# domain by itself; reverse_proxy flushes text/event-stream responses at once, so the chat stream is not buffered.
+__API_DOMAIN__ {
+	reverse_proxy travel-planner-backend:8000
+}

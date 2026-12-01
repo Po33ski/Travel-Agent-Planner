@@ -1,0 +1,213 @@
+.app {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;
+}
+
+/* ------------------------------------------------------------------ header */
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: var(--header-h);
+  padding: 0.4rem max(1rem, env(safe-area-inset-right)) 0.4rem max(1rem, env(safe-area-inset-left));
+  padding-top: max(0.4rem, env(safe-area-inset-top));
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.header__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.header__logo {
+  flex: none;
+  color: var(--primary);
+}
+
+.header__title {
+  margin: 0;
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+
+.header__subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.header__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.header-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0 0.7rem;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-weight: 550;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.header-button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.header-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.header-button__badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* The side panel is always visible on wide screens: no toggle there */
+@media (min-width: 1024px) {
+  .header-button--panels {
+    display: none;
+  }
+}
+
+.header__user {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-left: 0.3rem;
+  padding-left: 0.5rem;
+  border-left: 1px solid var(--border);
+}
+
+.header__user-name {
+  max-width: 14ch;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.language-switch {
+  display: inline-flex;
+  margin: 0 0.25rem;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.language-switch__option {
+  min-width: 38px;
+  min-height: 34px;
+  padding: 0 0.55rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.language-switch__option[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-contrast);
+}
+
+/* Icon-only buttons when the labels no longer fit (the label stays for screen readers) */
+@media (max-width: 1279px) {
+  .header-button__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .header-button {
+    padding: 0;
+  }
+}
+
+@media (max-width: 639px) {
+  .header {
+    gap: 0.25rem;
+    padding-left: max(0.6rem, env(safe-area-inset-left));
+    padding-right: max(0.4rem, env(safe-area-inset-right));
+  }
+  .header__subtitle,
+  .header__user-name {
+    display: none;
+  }
+  .header__title {
+    font-size: 0.98rem;
+  }
+  .header__user {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+  .language-switch {
+    margin: 0 0.1rem;
+  }
+  .language-switch__option {
+    min-width: 34px;
+    padding: 0 0.4rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .header__logo {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ workspace: chat | side panel */
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--panel-w);
+  min-height: 0;
+}
+
+@media (max-width: 1023px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1440px) {
+  :root {
+    --panel-w: 440px;
+  }
+}

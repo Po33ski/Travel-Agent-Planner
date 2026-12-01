@@ -1,0 +1,27 @@
+# Build context of the back-end image is the repository root (docker build -f backend/Dockerfile .).
+# The image needs only backend/app, classes/, utils/ and config.yaml; everything else stays out.
+.git
+.github
+.vscode
+.claude
+.env
+.env.*
+**/.env
+tutorials
+web_app
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+inputs
+outputs
+docs
+deploy
+evaluation
+execution
+rag
+scripts
+agents
+frontend
+backend/tests
+CHANGELOG.md
+azure_app_config.md
