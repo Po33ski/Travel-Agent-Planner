@@ -105,8 +105,9 @@ async def remove_citation_markers(context: AgentContext, call_next):
     """Agent middleware for the concierge and its subagents: remove citation markers from the reply.
 
     Foundry gives the model a marker such as "\u30109:3\u2020source\u3011" for every passage of the knowledge base and connects
-    the marker in the reply with the passage's file (url_citation annotation). Nothing here uses the annotations,
-    the file is in a private storage account, and a prompt does not keep the model from writing the markers.
+    the marker in the reply with the passage's file (url_citation annotation). Nothing here uses the annotations and
+    the file is in a private storage account. The prompt of ragDataSubagent forbids the markers (section "Output
+    contract"); this middleware makes sure that none of them gets through.
     Put it last among the agent middleware, so the others (log, evaluation) see the cleaned reply.
     """
     await call_next()
