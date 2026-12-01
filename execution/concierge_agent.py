@@ -27,6 +27,7 @@ from classes.memory_extraction_services import ChatTurn, MemoryExtractor
 from classes.scope_guard_services import ScopeGuard
 from utils.agent_middleware import (
     BlockedReplyMonitor,
+    QuestionGuard,
     add_todays_date_to_task,
     log_agent_replies,
     log_delegations,
@@ -89,6 +90,8 @@ endpoint = secret_manager.get_secret("PROJECT-ENDPOINT")
 
 # Detects answers that the model refused or the content filter cut off
 blocked_reply_monitor = BlockedReplyMonitor()
+# Limits the subagents' questions to the user and drops ask_user calls that are not real questions
+question_guard = QuestionGuard(config["specialist_questions"]["max_per_message"])
 
 # A small model checks every message before the concierge runs; the concierge never sees an out-of-scope message
 scope_guard = ScopeGuard(
@@ -124,7 +127,13 @@ def create_agents(memory_provider: UserMemoryProvider) -> FoundryAgent:
     # so ragDataSubagent and webDataSubagent get only ask_user here.
     # A subagent sees only the task the concierge wrote, never the chat, so drop_foreign_tool_contents
     # (needed in the Magentic group chat) is not needed; add_todays_date_to_task gives it the date line.
-    subagent_middleware = [add_todays_date_to_task, blocked_reply_monitor, log_agent_replies, log_tool_calls]
+    subagent_middleware = [
+        add_todays_date_to_task,
+        blocked_reply_monitor,
+        log_agent_replies,
+        log_tool_calls,
+        question_guard,
+    ]
 
     rag_data_subagent = FoundryAgent(
         project_endpoint=endpoint,
@@ -332,6 +341,7 @@ async def run_chat(
 
         try:
             blocked_reply_monitor.reset()
+            question_guard.reset()
 
             # The scope guard decides first. It gets the end of the concierge's previous reply, so a short
             # answer to it ("yes", "three days") counts as part of the travel conversation.

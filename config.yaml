@@ -118,6 +118,12 @@ scope_guard:
 
     reason: one short sentence in English.
 
+# Questions of the concierge's subagents to the user (QuestionGuard in utils/agent_middleware.py): the code makes
+# sure that the limits of the system prompts hold. Used by the console chat, the web back end and the evaluation.
+specialist_questions:
+  # Questions shown for one user message, from all subagents together. Further ask_user calls are skipped.
+  max_per_message: 3
+
 # Simulated user of the concierge evaluation (classes/user_simulator_services.py, concierge_agent_and_eval.py).
 # In a test conversation with a `user` field (inputs/concierge_evaluation_prompts.yaml), a small model plays the
 # traveller: after every reply of the concierge it writes the next message or ends the conversation, and it

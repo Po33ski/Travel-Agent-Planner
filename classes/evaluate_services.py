@@ -497,7 +497,7 @@ class EvaluateService:
         return test_cases
 
     async def evaluate_concierge_test_case(
-        self, concierge_agent, call_recorder, test_case, workflow_name, user_simulator=None
+        self, concierge_agent, call_recorder, test_case, workflow_name, user_simulator=None, question_guard=None
     ):
         """Run one test conversation with the concierge and evaluate it.
 
@@ -517,7 +517,8 @@ class EvaluateService:
         conversation (evaluate_concierge_conversation), and every subagent call is scored with the
         subagent's evaluators from agent_evaluators. call_recorder is the ConciergeCallRecorder on the
         subagents; user_simulator is the UserSimulator whose ask_user tools the subagents have (needed for
-        a simulated case). Errors are recorded instead of raised.
+        a simulated case); question_guard is the QuestionGuard on the subagents, reset before every message,
+        as in the chat. Errors are recorded instead of raised.
         """
         record = {"id": test_case["id"], "query": test_case["query"]}
         follow_ups = test_case.get("follow_ups") or []
@@ -554,6 +555,8 @@ class EvaluateService:
                 previous_reply = turns[-1]["reply"] if turns else None
                 turn = {"user": user_message}
                 turns.append(turn)
+                if question_guard is not None:
+                    question_guard.reset()
 
                 if self.scope_guard is not None:
                     scope = await self.scope_guard.check(user_message, previous_reply=previous_reply)

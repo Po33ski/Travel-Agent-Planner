@@ -88,13 +88,15 @@ def create_or_update_agent(
     ask_user_tool = FunctionTool(
         name="ask_user",
         description="Ask the user one short question about your topic and wait for the answer. "
-        "Returns {\"answer\": \"...\"}, or {\"skipped\": true} when the user did not answer.",
+        "Every call is shown to a real person: one call at a time, never in parallel, never as filler. "
+        "Returns {\"answer\": \"...\"}, or {\"skipped\": true} when the user did not answer "
+        "(with a reason when the question was not shown).",
         parameters={
                 "type": "object",
                 "properties": {
                     "question": {
                         "type": "string",
-                        "description": "The question in the user's language, about your topic only.",
+                        "description": "One real question in the user's language, with a question mark, about your topic only.",
                     },
                 },
                 "required": ["question"],
