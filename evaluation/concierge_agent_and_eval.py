@@ -27,6 +27,7 @@ from utils.agent_middleware import (
     log_agent_replies,
     log_delegations,
     log_tool_calls,
+    remove_citation_markers,
 )
 from utils.observability import enable_tracing
 
@@ -116,6 +117,7 @@ def create_agents(usage_middleware) -> FoundryAgent:
         call_recorder,
         blocked_reply_monitor,
         log_agent_replies,
+        remove_citation_markers,
         log_tool_calls,
         question_guard,
     ]
@@ -161,7 +163,7 @@ def create_agents(usage_middleware) -> FoundryAgent:
         agent_name="conciergeAgent",
         credential=credential,
         tools=[subagent.as_tool() for subagent in subagents],
-        middleware=[usage_middleware, blocked_reply_monitor, log_delegations],
+        middleware=[usage_middleware, blocked_reply_monitor, remove_citation_markers, log_delegations],
     )
 
     return concierge_agent

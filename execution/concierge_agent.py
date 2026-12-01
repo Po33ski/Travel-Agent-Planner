@@ -32,6 +32,7 @@ from utils.agent_middleware import (
     log_agent_replies,
     log_delegations,
     log_tool_calls,
+    remove_citation_markers,
 )
 from utils.observability import enable_tracing
 from utils.utils import add_todays_date
@@ -131,6 +132,7 @@ def create_agents(memory_provider: UserMemoryProvider) -> FoundryAgent:
         add_todays_date_to_task,
         blocked_reply_monitor,
         log_agent_replies,
+        remove_citation_markers,
         log_tool_calls,
         question_guard,
     ]
@@ -179,7 +181,7 @@ def create_agents(memory_provider: UserMemoryProvider) -> FoundryAgent:
         agent_name="conciergeAgent",
         credential=credential,
         tools=[subagent.as_tool() for subagent in subagents],
-        middleware=[blocked_reply_monitor, log_delegations],
+        middleware=[blocked_reply_monitor, remove_citation_markers, log_delegations],
         context_providers=[memory_provider],
     )
 
