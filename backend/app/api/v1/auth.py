@@ -34,7 +34,7 @@ async def auth_config(
         dev_bypass=settings.auth_dev_bypass,
         authority=settings.entra_authority,
         tenant_id=settings.entra_tenant_id,
-        known_authorities=[f"{settings.entra_tenant_subdomain}.ciamlogin.com"],
+        known_authorities=settings.entra_known_authorities,
         spa_client_id=spa_client_id,
         api_scopes=[f"api://{api_client_id}/{settings.entra_api_scope}"] if api_client_id else [],
     )

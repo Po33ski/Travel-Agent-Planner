@@ -156,7 +156,11 @@ def test_auth_config_with_client_ids(services):
     assert config["enabled"] is True
     assert config["spa_client_id"] == "spa-id"
     assert config["api_scopes"] == [f"api://{API_CLIENT_ID}/access_as_user"]
-    assert config["known_authorities"] == ["travelplannercustomers.ciamlogin.com"]
+    # MSAL.js accepts the tenant's metadata only when the host of its issuer is listed as well
+    assert config["known_authorities"] == [
+        "travelplannercustomers.ciamlogin.com",
+        "488675e0-3165-4a5e-b342-a3b2d327581b.ciamlogin.com",
+    ]
 
 
 def test_dev_bypass_only_in_development():

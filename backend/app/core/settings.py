@@ -107,6 +107,16 @@ class Settings(BaseSettings):
         return f"https://{self.entra_tenant_id}.ciamlogin.com/{self.entra_tenant_id}/v2.0"
 
     @property
+    def entra_known_authorities(self) -> list[str]:
+        """Hosts MSAL.js may trust: the tenant's sign-in host and the host of its issuer.
+
+        An External ID tenant signs in on <subdomain>.ciamlogin.com, but the issuer in its metadata is on
+        <tenant ID>.ciamlogin.com. MSAL checks the issuer and, without that second host, stops every sign-in with
+        "endpoints_resolution_error".
+        """
+        return [f"{self.entra_tenant_subdomain}.ciamlogin.com", f"{self.entra_tenant_id}.ciamlogin.com"]
+
+    @property
     def entra_jwks_uri(self) -> str:
         return f"https://{self.entra_tenant_subdomain}.ciamlogin.com/{self.entra_tenant_id}/discovery/v2.0/keys"
 
