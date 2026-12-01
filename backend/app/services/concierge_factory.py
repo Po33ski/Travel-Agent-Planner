@@ -82,7 +82,13 @@ class FoundryConciergeFactory:
 
         from classes.google_services import search_hotels_google_maps
         from classes.weather_services import get_forecast_weather
-        from utils.agent_middleware import add_todays_date_to_task, log_agent_replies, log_delegations, log_tool_calls
+        from utils.agent_middleware import (
+            add_todays_date_to_task,
+            log_agent_replies,
+            log_delegations,
+            log_tool_calls,
+            remove_citation_markers,
+        )
 
         # The knowledge base (MCP) and web search run server-side, so their subagents get only ask_user
         data_tools: dict[str, list[Any]] = {
@@ -97,6 +103,7 @@ class FoundryConciergeFactory:
             add_todays_date_to_task,
             hooks.blocked_reply_monitor,
             log_agent_replies,
+            remove_citation_markers,
             log_tool_calls,
             *hooks.subagent_middleware,
         ]
@@ -118,6 +125,11 @@ class FoundryConciergeFactory:
             project_client=self.project_client,
             agent_name=CONCIERGE_AGENT_NAME,
             tools=[subagent.as_tool() for subagent in subagents],
-            middleware=[hooks.blocked_reply_monitor, log_delegations, *hooks.concierge_middleware],
+            middleware=[
+                hooks.blocked_reply_monitor,
+                remove_citation_markers,
+                log_delegations,
+                *hooks.concierge_middleware,
+            ],
             context_providers=[memory_provider],
         )

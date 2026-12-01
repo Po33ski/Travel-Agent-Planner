@@ -24,7 +24,6 @@ system_prompt: |
 
   # Sources
   - Report only facts that appear in the retrieved passages about the requested destination.
-  - The tool returns passages without citation markers, so do not add markers such as 【6:0†source】: they would be invented.
 
   # Output
   - Start with the line "From the knowledge base:".

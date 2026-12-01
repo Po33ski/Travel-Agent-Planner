@@ -4,19 +4,11 @@ import asyncio
 import json
 
 import pytest
-from agent_framework import (
-    Agent,
-    BaseChatClient,
-    ChatResponse,
-    ChatResponseUpdate,
-    Content,
-    FunctionInvocationLayer,
-    Message,
-    ResponseStream,
-)
+from agent_framework import Agent
 
 from app.schemas.chat import QuestionEvent
 from app.services.ask_user import QuestionBroker, create_web_ask_user_tool
+from tests.fakes import ScriptedClient
 from utils.agent_middleware import QuestionGuard
 
 # The calls of 2026-12-01: one real question and fillers, all in one response of the model
@@ -26,40 +18,6 @@ FILLERS = [
     "Extra dummy to satisfy wrapper - ignore",
     "This call shouldn't be here but included due wrapper - ignore",
 ]
-
-
-class ScriptedClient(FunctionInvocationLayer, BaseChatClient):
-    """Each model call returns the next step of the script: a list of (tool, arguments) calls, or a text."""
-
-    def __init__(self, *steps):
-        super().__init__()
-        self.steps = list(steps)
-        self.tool_results = []
-
-    def _inner_get_response(self, *, messages, stream, options, **kwargs):
-        self.tool_results += [
-            content.result for message in messages for content in message.contents if content.type == "function_result"
-        ]
-        step = self.steps.pop(0)
-        contents = (
-            [Content.from_text(step)]
-            if isinstance(step, str)
-            else [
-                Content.from_function_call(call_id=f"call_{len(self.steps)}_{index}", name=name, arguments=json.dumps(args))
-                for index, (name, args) in enumerate(step)
-            ]
-        )
-        if stream:
-
-            async def updates():
-                yield ChatResponseUpdate(role="assistant", contents=contents)
-
-            return ResponseStream(updates(), finalizer=lambda items: ChatResponse.from_updates(items))
-
-        async def respond():
-            return ChatResponse(messages=[Message("assistant", contents)])
-
-        return respond()
 
 
 def ask(*questions):

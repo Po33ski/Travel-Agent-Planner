@@ -2,6 +2,7 @@
 
 import copy
 import json
+import re
 from collections.abc import Mapping
 
 from agent_framework import (
@@ -22,6 +23,9 @@ TOOL_CONTENT_TYPES = {"function_call", "function_result"}
 REPLY_PREVIEW_CHARS = 1500
 # Characters of the content filter results shown by BlockedReplyMonitor
 FILTER_DETAILS_CHARS = 2000
+# Citation markers in a model's text: "\u30109:3\u2020source\u3011" (knowledge base) and the private-use form around
+# "cite". Brackets without the dagger are normal text (e.g. Japanese) and stay.
+CITATION_MARKERS = re.compile("[ \\t]*(?:\u3010[^\u3010\u3011]*\u2020[^\u3010\u3011]*\u3011|\ue200cite[^\ue200\ue201]*\ue201)")
 # The question tool of the concierge's subagents
 ASK_USER_TOOL_NAME = "ask_user"
 # A real question has one of these: ASCII, full-width, Arabic and Greek question mark
@@ -128,6 +132,25 @@ async def add_todays_date_to_task(context: AgentContext, call_next):
             # A new message: the original one belongs to the caller
             context.messages[-1] = Message("user", [add_todays_date(task.text)])
     await call_next()
+
+
+async def remove_citation_markers(context: AgentContext, call_next):
+    """Agent middleware for the concierge and its subagents: remove citation markers from the reply.
+
+    Foundry gives the model a marker such as "\u30109:3\u2020source\u3011" for every passage of the knowledge base and connects
+    the marker in the reply with the passage's file (url_citation annotation). Nothing here uses the annotations,
+    the file is in a private storage account, and a prompt does not keep the model from writing the markers.
+    Put it last among the agent middleware, so the others (log, evaluation) see the cleaned reply.
+    """
+    await call_next()
+    on_final_response(context, _remove_citation_markers)
+
+
+def _remove_citation_markers(response):
+    for message in getattr(response, "messages", None) or []:
+        for content in message.contents:
+            if content.type == "text" and content.text:
+                content.text = CITATION_MARKERS.sub("", content.text)
 
 
 async def log_delegations(context: FunctionInvocationContext, call_next):
