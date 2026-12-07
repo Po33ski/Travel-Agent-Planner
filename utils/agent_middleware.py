@@ -191,65 +191,6 @@ class QuestionGuard(FunctionMiddleware):
         return None
 
 
-class QuestionGuard(FunctionMiddleware):
-    """
-    Function middleware for the concierge's subagents: decides which ask_user calls reach the user.
-
-    The system prompts limit the questions, but nothing makes the model follow them: gpt-5-mini sometimes sends
-    many ask_user calls at once (multi_tool_use.parallel), the first one a real question and the others fillers
-    such as "Extra dummy to satisfy wrapper - ignore". Parallel calls cannot be turned off for a Foundry prompt
-    agent. So a call is rejected, without showing anything, when
-    - the user already got max_questions questions for this message, from all subagents together;
-    - its text is not a question (no question mark);
-    - another question of the same subagent run is still waiting for its answer.
-    A rejected call is not counted. Its result is {"skipped": true, "reason": ...}: the subagent goes on with its
-    defaults, as when the user skips a question.
-
-    One instance per conversation, shared by the four subagents. Call reset() before every user message.
-    """
-
-    def __init__(self, max_questions):
-        self.max_questions = max_questions
-        self._asked = 0
-        # Subagent runs with a question that waits for its answer
-        self._waiting_runs = set()
-
-    def reset(self):
-        """A new user message: the count starts again."""
-        self._asked = 0
-
-    async def process(self, context, call_next):
-        if context.function.name != ASK_USER_TOOL_NAME:
-            await call_next()
-            return
-
-        # The list of tools is created for each run of an agent, so it tells two runs of a subagent apart
-        run_id = id(context.tools) if context.tools is not None else id(context.function)
-        reason = self._reject_reason(run_id, context.arguments)
-        if reason is not None:
-            print(f"[QUESTION] Rejected, not shown to the user: {reason}")
-            context.result = [Content.from_text(json.dumps({"skipped": True, "reason": reason}))]
-            return
-
-        # No await between the check and these lines: parallel calls cannot pass the check together
-        self._asked += 1
-        self._waiting_runs.add(run_id)
-        try:
-            await call_next()
-        finally:
-            self._waiting_runs.discard(run_id)
-
-    def _reject_reason(self, run_id, arguments):
-        if self._asked >= self.max_questions:
-            return "The question limit for this message is reached. Go on without asking."
-        question = arguments.get("question") if isinstance(arguments, Mapping) else getattr(arguments, "question", None)
-        if not any(mark in str(question or "") for mark in QUESTION_MARKS):
-            return "This is not a question. Call ask_user only with a real question to the user, or not at all."
-        if run_id in self._waiting_runs:
-            return "Only one question at a time. Do not ask this one again; use the answer to the other question."
-        return None
-
-
 class BlockedReplyMonitor(AgentMiddleware):
     """
     Agent middleware that detects replies the model refused or the content filter cut off.
