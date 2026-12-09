@@ -21,6 +21,19 @@ describe("ApiClient.request", () => {
     expect(init.body).toBe('{"a":1}');
   });
 
+  it("sends a recording as it is, with its own type", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, { text: "Hello" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new ApiClient("", async () => ({ Authorization: "Bearer t" }));
+    const wav = new Blob(["RIFF"], { type: "audio/wav" });
+
+    await client.request("POST", "/api/v1/speech/transcriptions", { rawBody: wav, query: { language: "pl-PL" } });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/api/v1/speech/transcriptions?language=pl-PL");
+    expect(init.headers).toMatchObject({ Authorization: "Bearer t", "Content-Type": "audio/wav" });
+    expect(init.body).toBe(wav);
+  });
+
   it("turns an error response into an ApiError with the back end's code and request id", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(409, errorBody("CONVERSATION_BUSY"))));
     const client = new ApiClient("", async () => ({}));

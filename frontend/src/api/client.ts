@@ -8,7 +8,10 @@ export type AuthHeaders = (options: { forceRefresh: boolean }) => Promise<Record
 type Method = "GET" | "POST" | "DELETE";
 
 interface RequestOptions {
+  /** Sent as JSON */
   body?: unknown;
+  /** Sent as it is, with its own type as Content-Type (a recording for dictation) */
+  rawBody?: Blob;
   query?: Record<string, string | number | boolean>;
   signal?: AbortSignal;
   /** false for the public endpoints (/auth/config) */
@@ -94,13 +97,20 @@ export class ApiClient {
     const url = this.url(path, options.query);
     const attempt = async (forceRefresh: boolean): Promise<Response> => {
       const headers: Record<string, string> = { Accept: accept };
-      if (options.body !== undefined) headers["Content-Type"] = "application/json";
+      let body: BodyInit | undefined;
+      if (options.rawBody !== undefined) {
+        headers["Content-Type"] = options.rawBody.type || "application/octet-stream";
+        body = options.rawBody;
+      } else if (options.body !== undefined) {
+        headers["Content-Type"] = "application/json";
+        body = JSON.stringify(options.body);
+      }
       if (options.auth !== false) Object.assign(headers, await this.authHeaders({ forceRefresh }));
       try {
         return await fetch(url, {
           method,
           headers,
-          body: options.body === undefined ? undefined : JSON.stringify(options.body),
+          body,
           signal: options.signal,
           cache: "no-store",
         });

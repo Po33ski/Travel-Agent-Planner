@@ -78,6 +78,19 @@ class Settings(BaseSettings):
     proposal_ttl_minutes: int = Field(30, ge=1)
     sse_heartbeat_seconds: float = Field(15, gt=0)
 
+    # --- dictation (speech to text, Azure AI Speech; classes/speech_to_text_services.py)
+    # false hides the microphone (e.g. when the free tier's monthly hours are used up), without touching Key Vault
+    speech_to_text_enabled: bool = True
+    # The REST API for short audio takes at most 60 seconds
+    max_audio_seconds: int = Field(60, ge=5, le=60)
+    # Every recording uses paid (or the free tier's limited) audio minutes
+    transcriptions_per_minute: int = Field(6, ge=1)
+    # Recordings sent to Speech at the same time. The free tier (F0) serves one; S0 serves up to 100.
+    speech_max_concurrent: int = Field(1, ge=1, le=100)
+    # How long a recording waits for a free slot before the answer is SPEECH_BUSY
+    speech_queue_seconds: float = Field(15, gt=0)
+    speech_timeout_seconds: float = Field(30, gt=0)
+
     @model_validator(mode="after")
     def _check_consistency(self) -> "Settings":
         if self.auth_dev_bypass and self.app_env != "development":

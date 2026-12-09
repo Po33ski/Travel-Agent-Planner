@@ -9,7 +9,10 @@ import type {
   MemoryChangeResponse,
   MemoryOverview,
   SessionResponse,
+  SpeechConfig,
+  SpeechLanguage,
   StreamEvent,
+  TranscriptionResponse,
 } from "./types.ts";
 
 const id = encodeURIComponent;
@@ -61,6 +64,16 @@ export function createApi(client: ApiClient) {
       client.request<AcceptProposalResponse>("POST", `/api/v1/memory/proposals/${id(proposalId)}/accept`, { body }),
     rejectProposal: (proposalId: string) =>
       client.request<void>("DELETE", `/api/v1/memory/proposals/${id(proposalId)}`),
+
+    // --- dictation
+    speechConfig: () => client.request<SpeechConfig>("GET", "/api/v1/speech/config"),
+    /** `audio`: WAV, mono, PCM 16-bit, at the config's sample rate */
+    transcribe: (audio: Blob, language: SpeechLanguage, signal?: AbortSignal) =>
+      client.request<TranscriptionResponse>("POST", "/api/v1/speech/transcriptions", {
+        rawBody: audio,
+        query: { language },
+        signal,
+      }),
   };
 }
 

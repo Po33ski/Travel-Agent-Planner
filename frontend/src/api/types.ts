@@ -33,12 +33,27 @@ export const BACKEND_ERROR_CODES = [
   "PROPOSAL_NOT_FOUND",
   "TRIP_NOT_FOUND",
   "MEMORY_UNAVAILABLE",
+  "SPEECH_NOT_CONFIGURED",
+  "SPEECH_AUDIO_INVALID",
+  "SPEECH_AUDIO_TOO_LONG",
+  "SPEECH_NO_MATCH",
+  "SPEECH_BUSY",
+  "SPEECH_UNAVAILABLE",
   "SERVICE_UNAVAILABLE",
   "INTERNAL_ERROR",
 ] as const;
 
 // Codes the front end itself produces (no response from the back end, or one it cannot read)
-export const CLIENT_ERROR_CODES = ["NETWORK_ERROR", "STREAM_INTERRUPTED", "SIGN_IN_FAILED", "UNKNOWN_ERROR"] as const;
+export const CLIENT_ERROR_CODES = [
+  "NETWORK_ERROR",
+  "STREAM_INTERRUPTED",
+  "SIGN_IN_FAILED",
+  // Dictation: the browser refused the microphone, has none, or could not record or read the recording
+  "MICROPHONE_DENIED",
+  "MICROPHONE_NOT_FOUND",
+  "RECORDING_FAILED",
+  "UNKNOWN_ERROR",
+] as const;
 
 export type BackendErrorCode = (typeof BACKEND_ERROR_CODES)[number];
 export type ClientErrorCode = (typeof CLIENT_ERROR_CODES)[number];
@@ -278,4 +293,23 @@ export interface AcceptProposalResponse {
   profile_updated: boolean;
   saved_trips: number;
   applies_from_next_conversation: boolean;
+}
+
+// ------------------------------------------------------------------ dictation (backend/app/schemas/speech.py)
+
+/** Languages a recording can be in (SUPPORTED_LOCALES of classes/speech_to_text_services.py) */
+export type SpeechLanguage = "pl-PL" | "en-US";
+
+export interface SpeechConfig {
+  enabled: boolean;
+  languages: SpeechLanguage[];
+  max_audio_seconds: number;
+  /** of the WAV to send: mono, PCM 16-bit */
+  sample_rate: number;
+}
+
+export interface TranscriptionResponse {
+  text: string;
+  language: SpeechLanguage;
+  duration_seconds: number;
 }

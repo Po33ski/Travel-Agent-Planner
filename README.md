@@ -31,7 +31,7 @@ The concierge chat signs the user in with **Microsoft Entra External ID** (users
 
 ### Web application
 
-The branch `deploy` turns the concierge into a web application: a FastAPI back end in [`backend/`](backend/README.md) (chat stream, subagent questions answered in the browser, hotel and weather panels, long-term memory, sign-in with Entra External ID) and a React + TypeScript + Vite front end in [`frontend/`](frontend/README.md) (chat with the hotel and weather panels beside it, fully responsive, Polish and English, errors shown for 5 seconds, sign-in with MSAL.js). The front end runs on **Vercel**, the back end in Docker on an **Oracle Cloud** VM behind Caddy; GitHub Actions runs the unit tests of both and deploys every push to `deploy` (see [`deploy/README.md`](deploy/README.md)). The Azure set-up it relies on is described in `azure_app_config.md`.
+The branch `deploy` turns the concierge into a web application: a FastAPI back end in [`backend/`](backend/README.md) (chat stream, subagent questions answered in the browser, hotel and weather panels, long-term memory, sign-in with Entra External ID) and a React + TypeScript + Vite front end in [`frontend/`](frontend/README.md) (chat with the hotel and weather panels beside it, messages dictated in Polish or English and transcribed by **Azure AI Speech** through the back end, fully responsive, Polish and English, errors shown for 5 seconds, sign-in with MSAL.js). The front end runs on **Vercel**, the back end in Docker on an **Oracle Cloud** VM behind Caddy; GitHub Actions runs the unit tests of both and deploys every push to `deploy` (see [`deploy/README.md`](deploy/README.md)). The Azure set-up it relies on is described in `azure_app_config.md`.
 
 ### Multi-agent variant (Magentic)
 
@@ -104,6 +104,7 @@ The chat does not use `travelAgent`. It exists so that the [evaluation](#evaluat
 | `classes/human_review_services.py` | Human in the loop for the chats: `review_plan` (plan review in the console), the `ask_user_about_hotels` tool and its evaluation stand-in `approve_hotels_automatically`, and `create_ask_user_tool` (the `ask_user` tool of the concierge's subagents in the chat) |
 | `classes/user_simulator_services.py` | `UserSimulator` (concierge evaluation): `gpt-5-mini` with structured output plays the traveller of a simulated test conversation and answers the subagents' questions; its `create_ask_user_tool` replaces the console `ask_user` in the evaluation (see [Concierge evaluator and simulator](#concierge-evaluator-and-simulator)) |
 | `classes/speech_services.py` | `AzureSpeechService` and the `text_to_speech` helper |
+| `classes/speech_to_text_services.py` | `SpeechToTextService`: transcribes a WAV recording in Polish or English with the Speech REST API for short audio; the web back end's dictation (see [Speech-to-text for the web app](#speech-to-text-for-the-web-app-classesspeech_to_text_servicespy)) |
 | `classes/rai_policies_services.py` | `RaiPolicyManager`: builds and deploys the RAI policy from `config.yaml` |
 | `utils/utils.py` | `add_todays_date`, which puts today's date in front of every task, the console login of the Magentic chat (`ask_user_name`, `ask_user_email`) and helpers for normalising weather API responses |
 | `utils/split_travel_guide.py` | Splits `inputs/world_city_travel_guide.md` into one file per city in `inputs/travel_guide/`, the input of `rag_setup.py` |
@@ -389,7 +390,7 @@ To use another region, change `--location` in `az group create`. Existing resour
 | **Azure AI Search** | `free` SKU, semantic ranker `free` (required by agentic retrieval). Accepts both Entra ID (for the user) and API keys (for services). |
 | **Storage account + blob container** | `StorageV2`, `Standard_LRS`, TLS 1.2, no public blob access. Shared-key access is enabled because the Search indexer reads the container with the account key. |
 | **Knowledge base connection** (`RemoteTool`, `CustomKeys`) | Project connection pointing at the knowledge base MCP endpoint (`.../knowledgebases/<kb>/mcp`). It stores the read-only Search **query key**, which is read from the search service at deployment time, so the key never appears in code or outputs. It can be created before the knowledge base exists. |
-| **Azure AI Speech** (kind `SpeechServices`, SKU `F0`) | Free tier, custom subdomain, key auth. Converts the final answer to speech. |
+| **Azure AI Speech** (kind `SpeechServices`, SKU `F0`) | Free tier, custom subdomain, key auth. Converts the Magentic chat's final answer to speech, and transcribes the messages dictated in the web app. |
 | **Azure AI Language** (kind `TextAnalytics`, SKU `F0`) | Free tier, custom subdomain, key auth. In the Magentic chat: detects the language of the user's questions, summarises each trip and extracts its keywords. The concierge chat does not use it. |
 | **Azure Cosmos DB** (NoSQL API) | Free tier, `Session` consistency, single region. The database has 1,000 RU/s of shared throughput (covered by the free tier), which all its containers share, so more containers cost nothing extra (up to 25). Three containers, all partitioned by `/userId`: `<prefix>-container` (Magentic chat; default TTL of 90 days, composite index on `userId` and `last_updated`), `<prefix>-memory` and `<prefix>-finetuning` (concierge chat; TTL per item, the chat text is not indexed). The user gets the data-plane role `Cosmos DB Built-in Data Contributor` (`sqlRoleAssignments`), with which the concierge chat reads and writes without the key. |
 | **Azure Key Vault** | `standard` SKU, Azure RBAC authorization, soft delete for 7 days. Purge protection is off so that the vault name can be reused after a clean-up; it is commented out in the template and should be enabled in production. Holds all settings and keys (see below). |
@@ -412,7 +413,7 @@ The template writes **29 secrets**. A secret name is the setting name with `-` i
 | | `KNOWLEDGE-BASE-CONNECTION-NAME` | `rag_data_agent_deployment.py` |
 | | `STORAGE-ACCOUNT-URL`, `BLOB-CONTAINER-NAME` | `rag_setup.py` |
 | Keys AI Search uses in the background | `AOAI-API-KEY`, `STORAGE-CONNECTION-STRING` | `rag_setup.py` (passed to the knowledge source) |
-| Speech | `SPEECH-KEY`, `SPEECH-REGION` | `speech_services.py` |
+| Speech | `SPEECH-KEY`, `SPEECH-REGION` | `speech_services.py`, `speech_to_text_services.py` (web back end) |
 | Language | `LANGUAGE-ENDPOINT`, `LANGUAGE-KEY` | `agent_execution.py` |
 | Cosmos DB | `COSMOSDB-ENDPOINT`, `COSMOSDB-DATABASE-NAME` | `agent_execution.py`, `concierge_agent.py` |
 | | `COSMOSDB-CONTAINER-NAME`, `COSMOSDB-PRIMARY-KEY` | `agent_execution.py` |
@@ -432,7 +433,7 @@ The project uses a hybrid approach:
   - `Search Service Contributor` on the search service (create knowledge sources and knowledge bases)
   - `Search Index Data Contributor` on the search service (read index content and status)
   - `Cosmos DB Built-in Data Contributor` on the Cosmos DB account (read and write items; the concierge chat). This is a Cosmos DB data-plane role, assigned as a child of the account, not an Azure role.
-- **User → Azure (keys from Key Vault).** The local client calls Speech, Language and, in the Magentic chat, Cosmos DB with keys that it reads from Key Vault. The weather and hotel tools read the Visual Crossing and Google Maps keys the same way.
+- **User → Azure (keys from Key Vault).** The local client calls Speech, Language and, in the Magentic chat, Cosmos DB with keys that it reads from Key Vault. The web back end calls Speech for dictation the same way. The weather and hotel tools read the Visual Crossing and Google Maps keys the same way.
 - **End user → the concierge chat (Microsoft Entra External ID sign-in).** Separate from the above: the person who chats signs in (or signs up) in a separate customer tenant (MSAL, app registration `travel-planner-console`), and the account's object ID only selects whose memory the chat uses. The chat still reaches Azure with the developer's `az login`. See [Concierge: sign-in and long-term memory](#concierge-sign-in-and-long-term-memory).
 - **Service → service (keys).** AI Search reads Storage with the account connection string and calls the models with the Foundry API key. The knowledge base agent queries the knowledge base with the Search query key stored in the project connection.
 
@@ -816,7 +817,11 @@ As with the weather tool, errors never raise exceptions. A missing city, a key t
 
 ### Text-to-speech (`classes/speech_services.py`)
 
-Speech is not an agent tool. `agent_execution.py` calls `text_to_speech(text, voice_name="en-US-AvaMultilingualNeural")` itself after every final answer. The function reads `SPEECH-KEY` and `SPEECH-REGION` from Key Vault, and `AzureSpeechService.synthesize_speech()` writes the audio to a WAV file in `outputs/`. It returns a `Success: ...` or `ERROR: ...` string and never raises an exception. `AzureSpeechService` also has a `transcribe_audio()` method for speech-to-text, which the chat does not use yet.
+Speech is not an agent tool. `agent_execution.py` calls `text_to_speech(text, voice_name="en-US-AvaMultilingualNeural")` itself after every final answer. The function reads `SPEECH-KEY` and `SPEECH-REGION` from Key Vault, and `AzureSpeechService.synthesize_speech()` writes the audio to a WAV file in `outputs/`. It returns a `Success: ...` or `ERROR: ...` string and never raises an exception. `AzureSpeechService` also has a `transcribe_audio()` method for speech-to-text, which the chat does not use.
+
+### Speech-to-text for the web app (`classes/speech_to_text_services.py`)
+
+The web app lets the user dictate a message. The browser records it and converts it to WAV (PCM 16-bit, 16 kHz, mono, at most 60 s), the back end passes it to `SpeechToTextService.transcribe(audio, locale)` with `pl-PL` or `en-US` (the PL | EN switch of the interface), and the text goes into the message box, where the user corrects it and sends it like a typed message. The class calls the Speech **REST API for short audio** with `requests`, because fast transcription is offered neither in `switzerlandnorth` nor on the free tier F0, and the native Speech SDK is not in the back end's image. One language per request, no language detection, only the final text. It checks the WAV header first (`inspect_wav`) and raises its own exceptions (`AudioFormatError`, `NoSpeechError`, `SpeechThrottledError`, `SpeechServiceError`), which the back end turns into the `SPEECH_*` error codes. The free tier serves one request at a time, so the back end queues them. Details: `backend/README.md` (*Dictation*) and `frontend/README.md` (*Dictation*).
 
 ### Keeping names and schemas in sync
 

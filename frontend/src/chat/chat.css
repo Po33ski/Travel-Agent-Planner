@@ -360,6 +360,63 @@
   border-radius: 12px;
 }
 
+/* ------------------------------------------------------------------ dictation */
+
+.composer__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: none;
+}
+
+.composer__hint--dictation {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--text);
+}
+
+.composer__mic {
+  position: relative;
+  width: 40px;
+  height: 40px;
+}
+
+/* The language to speak in (PL | EN switch), next to the microphone */
+.composer__mic-language {
+  position: absolute;
+  right: 1px;
+  bottom: 2px;
+  padding: 0 0.2rem;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.58rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+}
+
+.composer__cancel {
+  width: 40px;
+  height: 40px;
+}
+
+.composer__rec-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  flex: none;
+  border-radius: 999px;
+  background: var(--danger);
+  animation: composer-rec-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes composer-rec-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
 @media (max-width: 639px) {
   .message,
   .message--assistant {
@@ -389,9 +446,9 @@
   }
 }
 
-/* Touch screens have no Enter-to-send: only the character counter is shown there */
+/* Touch screens have no Enter-to-send: only the character counter and the dictation's status are shown there */
 @media (hover: none) {
-  .composer__hint:not(.composer__hint--counter) {
+  .composer__hint:not(.composer__hint--counter):not(.composer__hint--dictation) {
     visibility: hidden;
   }
 }

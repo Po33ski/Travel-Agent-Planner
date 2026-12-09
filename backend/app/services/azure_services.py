@@ -1,5 +1,5 @@
 """Creates the Azure clients once per process: the CONFIGURATION and AUTHENTICATION parts of
-execution/concierge_agent.py.
+execution/concierge_agent.py, plus the optional dictation (Azure AI Speech, key and region from Key Vault).
 
 Locally DefaultAzureCredential uses the developer's az login; in Azure Container Apps the back end's managed
 identity (roles: Key Vault Secrets User, Cosmos DB Built-in Data Contributor, Foundry User; azure_app_config.md,
@@ -82,6 +82,7 @@ async def build_azure_services(
         )
 
     memory_store, endpoint, scope_model, memory_model = await asyncio.to_thread(connect)
+    speech_to_text = await asyncio.to_thread(_create_speech_to_text, settings, read_secret)
 
     # A small model checks every message before the concierge runs
     scope_guard = ScopeGuard(
@@ -115,7 +116,32 @@ async def build_azure_services(
         concierge_factory=FoundryConciergeFactory(project_client),
         config=config,
         closers=[close_project_client],
+        speech_to_text=speech_to_text,
     )
+
+
+def _create_speech_to_text(settings: Settings, read_secret: SecretReader) -> Any:
+    """The dictation service (Azure AI Speech), or None. Optional: without it the chat works and the microphone
+    is hidden (GET /speech/config answers enabled=false).
+    """
+    if not settings.speech_to_text_enabled:
+        logger.info("Dictation is turned off (SPEECH_TO_TEXT_ENABLED=false)")
+        return None
+    from classes.speech_to_text_services import KEY_SECRET, REGION_SECRET, SpeechToTextService
+
+    try:
+        service = SpeechToTextService.from_key_vault(
+            read_secret,
+            timeout_seconds=settings.speech_timeout_seconds,
+            max_audio_seconds=settings.max_audio_seconds,
+        )
+    except Exception as error:
+        logger.warning(
+            "Dictation is off: the Key Vault secrets %s / %s could not be read: %s", KEY_SECRET, REGION_SECRET, error
+        )
+        return None
+    logger.info("Dictation is on (Azure AI Speech, REST API for short audio)")
+    return service
 
 
 def _ensure_google_api_key(read_secret: SecretReader) -> None:

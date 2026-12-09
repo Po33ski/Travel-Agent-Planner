@@ -33,6 +33,8 @@ class AzureServices:
     concierge_factory: ConciergeFactory
     config: dict[str, Any]
     closers: list[Callable[[], Awaitable[None]]] = field(default_factory=list)
+    # classes.speech_to_text_services.SpeechToTextService; None when dictation is not configured or turned off
+    speech_to_text: Any = None
 
 
 ServicesBuilder = Callable[[], Awaitable[AzureServices]]

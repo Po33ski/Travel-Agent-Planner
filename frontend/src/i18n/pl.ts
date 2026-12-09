@@ -80,6 +80,20 @@ export const pl = {
     tooLong: (max: number) => `Wiadomość może mieć najwyżej ${max} znaków.`,
   },
 
+  dictation: {
+    // The PL | EN switch also picks the language to speak in
+    languages: { "pl-PL": "po polsku", "en-US": "po angielsku" },
+    start: (language: string) => `Dyktuj wiadomość ${language}`,
+    starting: "Włączam mikrofon…",
+    recording: (elapsed: string, max: string, language: string) => `Nagrywam ${language} · ${elapsed} / ${max}`,
+    done: "Gotowe",
+    doneLabel: "Zakończ nagrywanie i wstaw tekst do wiadomości",
+    cancel: "Anuluj nagrywanie",
+    transcribing: "Rozpoznaję mowę…",
+    tooShort: "Nagranie jest za krótkie. Spróbuj jeszcze raz.",
+    autoStopped: (seconds: number) => `Nagrywanie zatrzymane po ${seconds} s. Rozpoznaję to, co zostało nagrane.`,
+  },
+
   status: {
     sending: "Wysyłanie…",
     scope_check: "Sprawdzam, czy to pytanie o podróż…",
@@ -279,11 +293,20 @@ export const pl = {
     PROPOSAL_NOT_FOUND: "Ta propozycja wygasła.",
     TRIP_NOT_FOUND: "Ta podróż nie jest już zapisana.",
     MEMORY_UNAVAILABLE: "Twoja pamięć podróży jest chwilowo niedostępna.",
+    SPEECH_NOT_CONFIGURED: "Dyktowanie nie jest skonfigurowane na serwerze.",
+    SPEECH_AUDIO_INVALID: "Nie udało się odczytać nagrania. Spróbuj ponownie.",
+    SPEECH_AUDIO_TOO_LONG: "Nagranie jest za długie. Możesz nagrać najwyżej minutę.",
+    SPEECH_NO_MATCH: "Nie rozpoznano mowy. Mów wyraźnie i sprawdź, czy wybrany język (PL | EN) się zgadza.",
+    SPEECH_BUSY: "Dyktowanie jest teraz zajęte. Spróbuj za chwilę.",
+    SPEECH_UNAVAILABLE: "Dyktowanie jest chwilowo niedostępne. Wpisz wiadomość.",
     SERVICE_UNAVAILABLE: "Usługa jest chwilowo niedostępna. Spróbuj za chwilę.",
     INTERNAL_ERROR: "Coś poszło nie tak. Spróbuj ponownie.",
     NETWORK_ERROR: "Brak połączenia z serwerem.",
     STREAM_INTERRUPTED: "Połączenie zostało przerwane.",
     SIGN_IN_FAILED: "Logowanie nie powiodło się.",
+    MICROPHONE_DENIED: "Brak dostępu do mikrofonu. Zezwól na niego w ustawieniach przeglądarki.",
+    MICROPHONE_NOT_FOUND: "Nie znaleziono mikrofonu.",
+    RECORDING_FAILED: "Nagrywanie nie powiodło się. Spróbuj ponownie.",
     UNKNOWN_ERROR: "Wystąpił nieoczekiwany błąd.",
   } satisfies Record<ErrorCode, string>,
 };

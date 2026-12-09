@@ -23,6 +23,7 @@ from app.core.middleware import RequestContextMiddleware
 from app.core.request_context import REQUEST_ID_HEADER
 from app.core.settings import Settings, export_process_environment, get_settings, load_app_config
 from app.services.conversation_manager import ConversationManager
+from app.services.dictation import DictationService
 from app.services.proposals import ProposalStore
 from app.services.registry import ServiceRegistry
 
@@ -84,6 +85,7 @@ def create_app(
     app.state.registry = registry
     app.state.proposals = proposals
     app.state.conversations = conversations
+    app.state.dictation = DictationService(settings)
     app.state.auth_provider = AuthProvider(settings, registry)
 
     register_exception_handlers(app)
