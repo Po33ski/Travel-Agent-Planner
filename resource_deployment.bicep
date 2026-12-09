@@ -19,6 +19,7 @@ param knowledgeBaseConnectionName string = '${knowledgeBaseName}-mcp'
 // Object ID of the user who runs rag_setup.py: az ad signed-in-user show --query id -o tsv
 param userPrincipalId string
 param location string = resourceGroup().location
+param speechName string = '${projectPrefix}-speech'
 // Cosmos DB account names: 3-44 lowercase letters, digits and hyphens, globally unique
 param cosmosDbAccountName string = '${projectPrefix}-cosmos'
 param databaseName string = '${projectPrefix}-cosmosdb'
@@ -256,6 +257,27 @@ resource kbConnection 'Microsoft.CognitiveServices/accounts/projects/connections
       }
     }
     metadata: { type: 'generic_mcp' }
+  }
+}
+
+/*
+  Azure AI Speech: transcribes the messages dictated in the web app (classes/speech_to_text_services.py,
+  REST API for short audio). Free tier F0: one per subscription, one request at a time.
+*/
+resource speech 'Microsoft.CognitiveServices/accounts@2026-05-01' = {
+  name: speechName
+  location: location
+  identity: {
+    type: 'SystemAssigned'
+  }
+  sku: {
+    name: 'F0'
+  }
+  kind: 'SpeechServices'
+  properties: {
+    customSubDomainName: speechName
+    disableLocalAuth: false         // the web back end calls the REST API with the key (SPEECH-KEY)
+    publicNetworkAccess: 'Enabled'  // set explicitly, as for the Foundry account
   }
 }
 
@@ -545,6 +567,8 @@ var settingSecrets = {
   'BLOB-CONTAINER-NAME': container.name
   'KNOWLEDGE-BASE-NAME': knowledgeBaseName
   'KNOWLEDGE-BASE-CONNECTION-NAME': kbConnection.name
+  // Dictation in the web app (classes/speech_to_text_services.py)
+  'SPEECH-REGION': location
   // RAI policy deployment (management plane)
   'AZURE-SUBSCRIPTION-ID': subscription().subscriptionId
   'AZURE-RESOURCE-GROUP': resourceGroup().name
@@ -568,6 +592,16 @@ resource settingSecret 'Microsoft.KeyVault/vaults/secrets@2026-02-01' = [for set
 }]
 
 // Keys: read from the resources during deployment, so they never appear in code or outputs
+// The web back end calls Speech for dictation
+resource speechKeySecret 'Microsoft.KeyVault/vaults/secrets@2026-02-01' = {
+  parent: keyVault
+  name: 'SPEECH-KEY'
+  properties: {
+    value: speech.listKeys().key1
+    contentType: 'text/plain'
+  }
+}
+
 // Search calls the embedding and chat models
 resource aoaiApiKeySecret 'Microsoft.KeyVault/vaults/secrets@2026-02-01' = {
   parent: keyVault

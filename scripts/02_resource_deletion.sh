@@ -21,6 +21,13 @@ az cognitiveservices account purge `
     --resource-group aiagent-travel9871v6-rg `
     --name aiagent-travel9871v6;
 
+# The free (F0) Speech account also stays soft-deleted for 48 hours and, until purged,
+# still counts towards the limit of one free Speech account per subscription.
+az cognitiveservices account purge `
+    --location switzerlandnorth `
+    --resource-group aiagent-travel9871v6-rg `
+    --name aiagent-travel9871v6-speech;
+
 # Find all soft-deleted Key Vaults in the region (to confirm deletion)
 az keyvault list-deleted
 

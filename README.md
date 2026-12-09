@@ -90,7 +90,7 @@ The concierge is also a web application: a FastAPI back end in [`backend/`](back
 - A [Visual Crossing](https://www.visualcrossing.com/weather-api) API key for weather data
 - A [Google Maps Platform](https://console.cloud.google.com/google/maps-apis/start) API key with **Places API (New)** enabled, for hotel search (see [Hotel search tool](#hotel-search-tool-classesgoogle_servicespy))
 
-The template uses free tiers, and Azure allows **one of each per subscription**: a free Azure AI Search service and a Cosmos DB account with the free tier. If one of them already exists, the deployment fails. See [Clean-up](#clean-up) for how to purge soft-deleted resources.
+The template uses free tiers, and Azure allows **one of each per subscription**: a free (F0) Speech resource, a free Azure AI Search service and a Cosmos DB account with the free tier. If one of them already exists, or a Speech resource is still soft-deleted, the deployment fails (for example with `CanNotCreateMultipleFreeAccounts`). See [Clean-up](#clean-up) for how to purge soft-deleted resources.
 
 > The commands in `scripts/*.sh` use PowerShell line continuation (`` ` ``). Run them in PowerShell, or replace the backticks with `\` in bash.
 
@@ -239,7 +239,7 @@ The script needs `KEY_VAULT_URL` (and `GOOGLE_API_KEY` for the hotel cases). It 
 
 ## Infrastructure: `resource_deployment.bicep`
 
-The template is based on the [Foundry basic setup sample](https://github.com/microsoft-foundry/foundry-samples/blob/main/infrastructure/infrastructure-setup-bicep/00-basic/main.bicep) and extended with the RAG components, Cosmos DB, Key Vault and observability.
+The template is based on the [Foundry basic setup sample](https://github.com/microsoft-foundry/foundry-samples/blob/main/infrastructure/infrastructure-setup-bicep/00-basic/main.bicep) and extended with the RAG components, Speech (dictation in the web app), Cosmos DB, Key Vault and observability.
 
 ### Region
 
@@ -247,10 +247,11 @@ The scripts use **Switzerland North**, the region closest to Poland that support
 
 | Region | Why it is not used |
 |---|---|
+| Poland Central | No Azure AI Speech |
 | Sweden Central, Germany West Central, West Europe, North Europe | Marked *high demand* for Azure AI Search: new search services can't be created |
 | Italy North, Norway East | No semantic ranker / agentic retrieval on the free Search tier |
 
-France Central and UK South support everything too. Poland Central has not been checked. Regional capacity changes over time, so check the [Azure AI Search region list](https://learn.microsoft.com/azure/search/search-region-support) if a deployment fails with `InsufficientResourcesAvailable`.
+France Central and UK South support everything too. Regional capacity changes over time, so check the [Azure AI Search region list](https://learn.microsoft.com/azure/search/search-region-support) if a deployment fails with `InsufficientResourcesAvailable`.
 
 To use another region, change `--location` in `az group create`. Existing resources can't be moved to another region: delete the resource group, purge the soft-deleted resources (see [Clean-up](#clean-up)) and deploy again.
 
@@ -274,6 +275,7 @@ To use another region, change `--location` in `az group create`. Existing resour
 | `blobContainerName` | `travel-guide` | Container with the source documents |
 | `knowledgeBaseName` | `travel-guide-kb` | Must match the knowledge base created by `rag_setup.py` |
 | `knowledgeBaseConnectionName` | `<knowledgeBaseName>-mcp` | Project connection used by the MCP tool of `ragDataSubagent` |
+| `speechName` | `<prefix>-speech` | Speech resource name and custom subdomain |
 | `cosmosDbAccountName` | `<prefix>-cosmos` | Cosmos DB account |
 | `databaseName` | `<prefix>-cosmosdb` | Cosmos DB database |
 | `memoryContainerName` | `<prefix>-memory` | Cosmos DB container with the concierge's memory (profile and trip items) |
@@ -298,6 +300,7 @@ To use another region, change `--location` in `az group create`. Existing resour
 | **Azure AI Search** | `free` SKU, semantic ranker `free` (required by agentic retrieval). Accepts both Entra ID (for the user) and API keys (for services). |
 | **Storage account + blob container** | `StorageV2`, `Standard_LRS`, TLS 1.2, no public blob access. Shared-key access is enabled because the Search indexer reads the container with the account key. |
 | **Knowledge base connection** (`RemoteTool`, `CustomKeys`) | Project connection pointing at the knowledge base MCP endpoint (`.../knowledgebases/<kb>/mcp`). It stores the read-only Search **query key**, which is read from the search service at deployment time, so the key never appears in code or outputs. It can be created before the knowledge base exists. |
+| **Azure AI Speech** (kind `SpeechServices`, SKU `F0`) | Free tier, custom subdomain, key auth. Transcribes the messages dictated in the web app (one request at a time on F0, a monthly allowance of free audio hours). |
 | **Azure Cosmos DB** (NoSQL API) | Free tier, `Session` consistency, single region. The database has 1,000 RU/s of shared throughput (covered by the free tier), which all its containers share, so more containers cost nothing extra (up to 25). Two containers, both partitioned by `/userId`: `<prefix>-memory` and `<prefix>-finetuning` (TTL per item, the chat text is not indexed). The user gets the data-plane role `Cosmos DB Built-in Data Contributor` (`sqlRoleAssignments`), with which the chat reads and writes without the key. |
 | **Azure Key Vault** | `standard` SKU, Azure RBAC authorization, soft delete for 7 days. Purge protection is off so that the vault name can be reused after a clean-up; it is commented out in the template and should be enabled in production. Holds all settings and keys (see below). |
 | **Log Analytics workspace** | `PerGB2018` (pay-as-you-go), 30 days retention (included in the ingestion price), daily ingestion cap of 0.15 GB. No fixed cost: ingestion is billed per GB (3.29 USD in Switzerland North in October 2026) after the free 5 GB a month per billing account. 0.15 GB a day is about 4.5 GB a month, so the cap keeps the project in the free allowance as long as no other workspace of the billing account uses it. When the cap is reached, the workspace collects nothing until the next day (UTC). |
@@ -306,7 +309,7 @@ To use another region, change `--location` in `az group create`. Existing resour
 
 ### Key Vault secrets
 
-The template writes **23 secrets**. A secret name is the setting name with `-` instead of `_`, because Key Vault names can't contain underscores (for example `PROJECT_ENDPOINT` → `PROJECT-ENDPOINT`). Keys are read from the resources during the deployment (`listKeys()`), so they never appear in code, outputs or the deployment history.
+The template writes **25 secrets**. A secret name is the setting name with `-` instead of `_`, because Key Vault names can't contain underscores (for example `PROJECT_ENDPOINT` → `PROJECT-ENDPOINT`). Keys are read from the resources during the deployment (`listKeys()`), so they never appear in code, outputs or the deployment history.
 
 | Group | Secrets | Read by |
 |---|---|---|
@@ -319,6 +322,7 @@ The template writes **23 secrets**. A secret name is the setting name with `-` i
 | | `KNOWLEDGE-BASE-CONNECTION-NAME` | `rag_data_subagent_deployment.py` |
 | | `STORAGE-ACCOUNT-URL`, `BLOB-CONTAINER-NAME` | `rag_setup.py` |
 | Keys AI Search uses in the background | `AOAI-API-KEY`, `STORAGE-CONNECTION-STRING` | `rag_setup.py` (passed to the knowledge source) |
+| Speech | `SPEECH-KEY`, `SPEECH-REGION` | `speech_to_text_services.py` (web back end) |
 | Cosmos DB | `COSMOSDB-ENDPOINT`, `COSMOSDB-DATABASE-NAME` | `concierge_agent.py` |
 | | `COSMOSDB-MEMORY-CONTAINER-NAME`, `COSMOSDB-FINETUNING-CONTAINER-NAME` | `concierge_agent.py` |
 | Sign-in | `ENTRA-APP-CLIENT-ID` (a client ID, not secret, kept here like the other settings) | `concierge_agent.py` |
@@ -337,6 +341,7 @@ The project uses a hybrid approach:
   - `Search Index Data Contributor` on the search service (read index content and status)
   - `Cosmos DB Built-in Data Contributor` on the Cosmos DB account (read and write items). This is a Cosmos DB data-plane role, assigned as a child of the account, not an Azure role.
 - **User → third-party APIs (keys).** The weather tool reads the Visual Crossing key from Key Vault. The hotel tool reads the Google Maps key from the environment for now.
+- **Web back end → Azure AI Speech (key).** The back end reads `SPEECH-KEY` and `SPEECH-REGION` from Key Vault and calls Speech with the key to transcribe dictated messages.
 - **End user → the chat (Microsoft Entra External ID sign-in).** Separate from the above: the person who chats signs in (or signs up) in a separate customer tenant (MSAL, app registration `travel-planner-console`), and the account's object ID only selects whose memory the chat uses. The chat still reaches Azure with the developer's `az login`. See [Sign-in and long-term memory](#sign-in-and-long-term-memory).
 - **Service → service (keys).** AI Search reads Storage with the account connection string and calls the models with the Foundry API key. `ragDataSubagent` queries the knowledge base with the Search query key stored in the project connection.
 
@@ -1001,6 +1006,7 @@ To stop incurring costs, delete the resource group. Some resources stay soft-del
 | Resource | Soft-deleted for | Why purge it |
 |---|---|---|
 | Foundry account | 48 hours | Reuse the name and custom subdomain |
+| Speech (F0) | 48 hours | Still counts towards the limit of one free Speech resource per subscription |
 | Key Vault | 7 days | Reuse the vault name (possible only while purge protection is off) |
 | Log Analytics workspace | 14 days | Nothing to do: a deployment to the same resource group and region recovers it with its data |
 
@@ -1014,6 +1020,7 @@ Use the region the resources were deployed to as `<location>`:
 az group delete --name <resource-group> --yes
 
 az cognitiveservices account purge --location <location> --resource-group <resource-group> --name <foundry-resource-name>
+az cognitiveservices account purge --location <location> --resource-group <resource-group> --name <prefix>-speech
 az keyvault purge --name <key-vault-name> --location <location>
 ```
 
