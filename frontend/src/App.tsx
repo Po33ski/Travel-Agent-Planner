@@ -5,6 +5,7 @@ import { ChatProvider } from "./chat/ChatProvider.tsx";
 import { I18nProvider } from "./i18n/I18nProvider.tsx";
 import { AppShell } from "./layout/AppShell.tsx";
 import { ToastProvider } from "./notifications/ToastProvider.tsx";
+import { DictationProvider } from "./speech/DictationProvider.tsx";
 
 export function App() {
   return (
@@ -25,7 +26,9 @@ function SignedInApp() {
   // A new chat state per user: nothing of one account's conversation is shown to another
   return (
     <ChatProvider key={state.user?.user_id}>
-      <AppShell />
+      <DictationProvider>
+        <AppShell />
+      </DictationProvider>
     </ChatProvider>
   );
 }

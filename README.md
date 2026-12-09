@@ -23,7 +23,7 @@ The chat signs the user in with **Microsoft Entra External ID** (users create th
 
 ### Web application
 
-The concierge is also a web application: a FastAPI back end in [`backend/`](backend/README.md) (chat stream, subagent questions answered in the browser, hotel and weather panels, long-term memory, sign-in with Entra External ID) and a React + TypeScript + Vite front end in [`frontend/`](frontend/README.md) (chat with the hotel and weather panels beside it, fully responsive, Polish and English, errors shown for 5 seconds, sign-in with MSAL.js). The front end runs on **Vercel**, the back end in Docker on an **Oracle Cloud** VM behind Caddy; GitHub Actions runs the unit tests of both on pushes and pull requests to the branch `deploy` and, after a push there, deploys the part that changed (the workflows are path-filtered; a push to `main` deploys nothing), see [`deploy/README.md`](deploy/README.md). The Azure set-up it relies on is described in `azure_app_config.md`.
+The concierge is also a web application: a FastAPI back end in [`backend/`](backend/README.md) (chat stream, subagent questions answered in the browser, hotel and weather panels, long-term memory, sign-in with Entra External ID) and a React + TypeScript + Vite front end in [`frontend/`](frontend/README.md) (chat with the hotel and weather panels beside it, messages dictated in Polish or English and transcribed by **Azure AI Speech** through the back end, fully responsive, Polish and English, errors shown for 5 seconds, sign-in with MSAL.js). The front end runs on **Vercel**, the back end in Docker on an **Oracle Cloud** VM behind Caddy; GitHub Actions runs the unit tests of both on pushes and pull requests to the branch `deploy` and, after a push there, deploys the part that changed (the workflows are path-filtered; a push to `main` deploys nothing), see [`deploy/README.md`](deploy/README.md). The Azure set-up it relies on is described in `azure_app_config.md`.
 
 ## Table of contents
 
@@ -62,6 +62,7 @@ The concierge is also a web application: a FastAPI back end in [`backend/`](back
 | `classes/scope_guard_services.py` | `ScopeGuard`: classifies every user message with `gpt-5-mini` before the concierge runs, and refuses messages that are not travel requests (see [Scope guard](#scope-guard)) |
 | `classes/human_review_services.py` | `create_ask_user_tool`: the `ask_user` tool with which the subagents ask the user in the console |
 | `classes/user_simulator_services.py` | `UserSimulator` (evaluation): `gpt-5-mini` with structured output plays the traveller of a simulated test conversation and answers the subagents' questions; its `create_ask_user_tool` replaces the console `ask_user` in the evaluation (see [Concierge evaluator and simulator](#concierge-evaluator-and-simulator)) |
+| `classes/speech_to_text_services.py` | `SpeechToTextService`: transcribes a WAV recording in Polish or English with the Speech REST API for short audio; the web back end's dictation (see [Speech-to-text for the web app](#speech-to-text-for-the-web-app-classesspeech_to_text_servicespy)) |
 | `classes/rai_policies_services.py` | `RaiPolicyManager`: builds and deploys the RAI policy from `config.yaml` |
 | `utils/utils.py` | `add_todays_date`, which puts today's date in front of every task, and helpers for normalising weather API responses |
 | `utils/split_travel_guide.py` | Splits `inputs/world_city_travel_guide.md` into one file per city in `inputs/travel_guide/`, the input of `rag_setup.py` |
@@ -631,6 +632,10 @@ What the search does not have:
 - **Complete amenity data.** `allows_dogs` and `parking` are returned for only some hotels. The summary and the reviews are the fields the agent can usually rely on.
 
 As with the weather tool, errors never raise exceptions. A missing city, a missing key, no results or a failed call come back as `{"error": "..."}`. For a failed call the message includes Google's explanation, for example an invalid key or a project where Places API (New) is not enabled.
+
+### Speech-to-text for the web app (`classes/speech_to_text_services.py`)
+
+The web app lets the user dictate a message. The browser records it and converts it to WAV (PCM 16-bit, 16 kHz, mono, at most 60 s), the back end passes it to `SpeechToTextService.transcribe(audio, locale)` with `pl-PL` or `en-US` (the PL | EN switch of the interface), and the text goes into the message box, where the user corrects it and sends it like a typed message. Speech is not an agent tool, and the console chat does not use it. The class calls the Speech **REST API for short audio** with `requests`, because fast transcription is offered neither in `switzerlandnorth` nor on the free tier F0, and the native Speech SDK is not in the back end's image. One language per request, no language detection, only the final text. It checks the WAV header first (`inspect_wav`) and raises its own exceptions (`AudioFormatError`, `NoSpeechError`, `SpeechThrottledError`, `SpeechServiceError`), which the back end turns into the `SPEECH_*` error codes. The free tier serves one request at a time, so the back end queues them. Key and region: the Key Vault secrets `SPEECH-KEY` and `SPEECH-REGION`. Details: `backend/README.md` (*Dictation*) and `frontend/README.md` (*Dictation*).
 
 ### Keeping names and schemas in sync
 

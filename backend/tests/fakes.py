@@ -286,3 +286,43 @@ def evaluation_config() -> dict[str, Any]:
         "observability": {"enabled": False, "service_names": {}},
         "evaluation": {"max_answer_words": {"concierge": 500}},
     }
+
+
+class FakeSpeechToText:
+    """Stand-in for classes.speech_to_text_services.SpeechToTextService: checks the WAV like the real service,
+    then answers with `text` (or raises `error`), without calling Azure.
+    """
+
+    def __init__(self, text: str = "Chcę pojechać do Lizbony w maju.", error: Exception | None = None,
+                 delay_seconds: float = 0.0) -> None:
+        self.text = text
+        self.error = error
+        self.delay_seconds = delay_seconds
+        self.calls: list[tuple[int, str]] = []
+
+    def transcribe(self, audio: bytes, locale: str):
+        import time
+
+        from classes.speech_to_text_services import Transcription, inspect_wav
+
+        self.calls.append((len(audio), locale))
+        duration = inspect_wav(audio)
+        if self.delay_seconds:
+            time.sleep(self.delay_seconds)
+        if self.error is not None:
+            raise self.error
+        return Transcription(text=self.text, locale=locale, duration_seconds=round(duration, 2))
+
+
+def make_wav(seconds: float = 1.0, *, rate: int = 16000, channels: int = 1, width: int = 2) -> bytes:
+    """A WAV file of silence in the given format (the tests check the format, not the sound)."""
+    import io
+    import wave
+
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as writer:
+        writer.setnchannels(channels)
+        writer.setsampwidth(width)
+        writer.setframerate(rate)
+        writer.writeframes(b"\x00" * int(seconds * rate) * channels * width)
+    return buffer.getvalue()
