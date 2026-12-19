@@ -11,10 +11,12 @@ guardrails:
       action: "Block"
     content_harms:
       enabled: true
-      hate: "Low" # Options: Low, Medium, High
-      sexual: "Low"
-      self_harm: "Low"
-      violence: "Low"
+      # Blocking level, as in the Foundry portal: Low blocks high severity only (least strict), Medium blocks
+      # medium and high (the Microsoft default), High blocks low, medium and high (strictest)
+      hate: "High"
+      sexual: "High"
+      self_harm: "High"
+      violence: "High"
       action: "Block"
     profanity:
       enabled: true

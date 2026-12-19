@@ -931,10 +931,10 @@ guardrails:
     indirect_prompt_injections: { enabled: true, action: "Block" }
     content_harms:
       enabled: true
-      hate: "Low"
-      sexual: "Low"
-      self_harm: "Low"
-      violence: "Low"
+      hate: "High"
+      sexual: "High"
+      self_harm: "High"
+      violence: "High"
       action: "Block"
     profanity:                  { enabled: true, action: "Block" }
     protected_materials:        { text: true, action: "Block" }
@@ -983,13 +983,15 @@ What this means for the filters:
 
 ### Severity levels for content harms
 
-The `hate`, `sexual`, `self_harm` and `violence` values in `config.yaml` are translated into the policy's `severityThreshold` as follows:
+The `hate`, `sexual`, `self_harm` and `violence` values in `config.yaml` are **blocking levels**, named as in the Foundry portal (Guardrails). The policy's `severityThreshold` in the API is the opposite scale: the lowest severity that is blocked. The values are translated as follows:
 
-| `config.yaml` value | `severityThreshold` sent to Azure |
-|---|---|
-| `Low` | `High` |
-| `Medium` | `Medium` |
-| `High` | `Low` |
+| `config.yaml` value (blocking level) | `severityThreshold` sent to Azure | Blocked content |
+|---|---|---|
+| `Low` | `High` | High severity only (least strict) |
+| `Medium` | `Medium` | Medium and high severity (the `Microsoft.Default` policy) |
+| `High` | `Low` | Low, medium and high severity (strictest) |
+
+`StrictGuardrail` uses `High` for all four harms. Low-severity content includes mild depictions and personal experiences, so a travel question about crime in a district or a visit to a war memorial can be blocked; the chat then shows a content-filter error (`CONTENT_FILTERED` for a blocked message, `AGENT_REPLY_BLOCKED` for a blocked reply) and the user can rephrase.
 
 ### Changing the guardrail
 

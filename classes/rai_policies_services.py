@@ -12,7 +12,9 @@ from azure.mgmt.cognitiveservices.models import (
     RaiPolicyMode,
 )
 
-# config.yaml severity value -> severityThreshold sent to Azure (see README, "Severity levels for content harms")
+# Blocking level in config.yaml (the Foundry portal's scale) -> severityThreshold sent to Azure. The two scales run in
+# opposite directions: blocking level High (strictest) is threshold Low, the level from which content is blocked
+# (see README, "Severity levels for content harms")
 SEVERITY_THRESHOLDS = {
     "High": ContentLevel.LOW,
     "Medium": ContentLevel.MEDIUM,
