@@ -3,8 +3,8 @@ azure-identity
 msal
 azure-ai-projects>=2.0.0
 azure-core
-agent-framework>=1.13.0
-agent-framework-foundry
+agent-framework-core==1.29.0
+agent-framework-foundry==2.1.0
 azure-monitor-opentelemetry
 requests
 azure-storage-blob
