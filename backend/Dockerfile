@@ -15,7 +15,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /srv
 
-# Dependencies first, so a code change does not reinstall them
+# Dependencies first, so a code change does not reinstall them. requirements.txt is the lock: every package pinned
 COPY backend/requirements.txt backend/requirements.txt
 RUN pip install -r backend/requirements.txt
 

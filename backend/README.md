@@ -11,6 +11,7 @@ The API behind the web app: a chat with the **concierge** (`conciergeAgent` and 
 - [Validation of the agents' output](#validation-of-the-agents-output)
 - [Tests](#tests)
 - [Docker and deployment](#docker-and-deployment)
+- [Dependencies](#dependencies)
 - [Layout](#layout)
 - [Limits and open items](#limits-and-open-items)
 
@@ -26,6 +27,7 @@ cd backend
 uvicorn app.main:create_app --factory --reload --port 8000
 ```
 
+- `requirements-dev.txt` installs the lock, the exact versions of production (see [Dependencies](#dependencies)). In the shared `tutorials\` venv this upgrades Agent Framework to `agent-framework-core` 1.29.0 and `agent-framework-foundry` 2.1.0, while the root `requirements.txt` of the console scripts has the meta package `agent-framework`, which pins its own `agent-framework-core`: pip then warns about a conflict until the root file uses `agent-framework` 1.29.0, the release that matches the lock.
 - Swagger UI: http://localhost:8000/docs (development only). The OpenAPI document (`/openapi.json`) also holds the stream events (`StreamEvent`), so the front end can generate its TypeScript types from it.
 - `GOOGLE_API_KEY` is optional: when it is not set, the back end reads the Key Vault secret `GOOGLE-API-KEY` at start-up (the hotel tool reads the environment variable).
 - **Norton on this machine** intercepts HTTPS: start uvicorn with both `$env:REQUESTS_CA_BUNDLE` (Key Vault, Cosmos DB: `requests`) and `$env:SSL_CERT_FILE` (the agents' OpenAI client: `httpx`) set to `C:\ProgramData\Norton\Antivirus\wscert.pem`, or the calls fail with `CERTIFICATE_VERIFY_FAILED`. Without `SSL_CERT_FILE` the app starts and `/health/ready` is OK, but every chat turn fails. In one PowerShell line:
@@ -219,9 +221,32 @@ docker build -f backend/Dockerfile -t travel-planner-backend .
 docker run -p 8000:8000 -e KEY_VAULT_URL=... -e CORS_ORIGINS='["http://localhost:5173"]' travel-planner-backend
 ```
 
-`backend/requirements.txt` is a subset of the root `requirements.txt` (no Speech, Language, Search or Storage SDKs; dictation calls the Speech REST API with `requests`). The image runs as a non-root user, one uvicorn worker, with `--proxy-headers --forwarded-allow-ips "*"` (the client address comes from the reverse proxy; the container publishes no port, so only the proxy reaches it).
+The image installs `backend/requirements.txt`, the lock (see [Dependencies](#dependencies)). The image runs as a non-root user, one uvicorn worker, with `--proxy-headers --forwarded-allow-ips "*"` (the client address comes from the reverse proxy; the container publishes no port, so only the proxy reaches it).
 
 Production (`../deploy/README.md`): GitHub Actions tests and builds the image on every push to the branch `deploy`, pushes it to GHCR and runs it on the Oracle VM behind the Caddy of language-tutor, as **one container** (see below). `deploy/deploy.sh` waits for `/health/live` and `/health/ready` and goes back to the previous image if they fail. The VM is outside Azure, so instead of a managed identity the back end uses a service principal (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, picked up by `DefaultAzureCredential`) with *Key Vault Secrets User*, the Cosmos DB data-plane role *Cosmos DB Built-in Data Contributor* and *Foundry User*. Environment: `KEY_VAULT_URL`, `CORS_ORIGINS` (the Vercel URL), optionally the two client IDs (`deploy/.env.example`); the image sets `APP_ENV=production`.
+
+## Dependencies
+
+| File | What it holds |
+|---|---|
+| `requirements.in` | The back end's direct dependencies with the version ranges the code supports: the packages of the root `requirements.txt` that `classes/` and `utils/` import (no AI Search or management SDKs; dictation calls the Speech REST API with `requests`) and the web API. Change dependencies here. |
+| `requirements.txt` | The lock generated from `requirements.in`: every package of the image (95) with its exact version. The Dockerfile installs it, and so do the tests in GitHub Actions through `requirements-dev.txt`. |
+| `requirements-dev.txt` | The lock plus pytest and its dependencies, pinned too. |
+
+Every build therefore installs what was tested: a new release on PyPI (Agent Framework is still in preview) changes nothing until the lock changes. The first lock holds the packages of the image deployed on 2026-12-20, read from that build's log.
+
+To change the lock, use [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv` or `pip install uv`), from the repository root:
+
+```powershell
+# after a change to requirements.in: the other packages keep their versions
+uv pip compile backend/requirements.in --universal --python-version 3.13 -o backend/requirements.txt
+# one package (and what it needs) to its newest version allowed by requirements.in
+uv pip compile backend/requirements.in --universal --python-version 3.13 -o backend/requirements.txt --upgrade-package agent-framework-foundry
+# every package
+uv pip compile backend/requirements.in --universal --python-version 3.13 -o backend/requirements.txt --upgrade
+```
+
+`--universal` writes one file for every platform, with environment markers: the image on Linux arm64, the tests on Linux x86-64 and local work on Windows (`uvloop` has `sys_platform != "win32"`). Then install it (`pip install -r backend/requirements-dev.txt`), run the tests and commit `requirements.in` and `requirements.txt` together; a push to `deploy` builds the image from the new lock. On Windows pip also installs the few packages only Windows needs (such as `colorama` for pytest) unpinned; the image does not use them. The base image `python:3.13-slim` is not pinned to a digest, so a rebuild takes the newest Python 3.13 patch release.
 
 ## Layout
 
@@ -241,6 +266,7 @@ Production (`../deploy/README.md`): GitHub Actions tests and builds the image on
 | `app/services/azure_services.py`, `registry.py` | Azure clients (Key Vault, Cosmos DB, scope guard, extraction, Speech, shared `AIProjectClient`, tracing) and their lazy, retrying registry |
 | `app/api/` | Routes (`health.py`, `v1/auth.py`, `v1/conversations.py`, `v1/memory.py`, `v1/speech.py`) and the SSE response |
 | `tests/` | Offline tests |
+| `requirements.in`, `requirements.txt`, `requirements-dev.txt` | Direct dependencies, the lock, the lock plus the test tools ([Dependencies](#dependencies)) |
 
 ## Limits and open items
 
