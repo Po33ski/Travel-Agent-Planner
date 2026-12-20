@@ -8,6 +8,7 @@ A single-page app for the concierge: the chat in the middle, the hotels and weat
 - [Dictation](#dictation)
 - [Errors](#errors)
 - [Languages](#languages)
+- [Visual design](#visual-design)
 - [Responsive layout and accessibility](#responsive-layout-and-accessibility)
 - [Sign-in](#sign-in)
 - [Tests and checks](#tests-and-checks)
@@ -30,10 +31,10 @@ Start the back end first (`backend/README.md`). Until the app registrations exis
 ## What the user sees
 
 - **Sign-in screen**: *Sign in* / *Create an account* (Entra External ID), or the test user name in developer mode. The first sign-in creates the profile (`POST /api/v1/auth/session`); the greeting says so.
-- **Chat**: example requests to start with (a click puts one into the input), the user's messages and the concierge's replies (Markdown: headings, lists, tables, links). While the concierge works, a status line shows the stage (scope check, planning) and which specialists are working. *Stop* ends the turn.
+- **Chat**: a greeting, the concierge and its four specialists drawn as stops of one route, example requests to start with (a click puts one into the input), the user's messages (mint bubbles) and the concierge's replies (on the page under its mark; Markdown: headings, lists, tables, links). While the concierge works, a status line shows the stage (scope check, planning) and which specialists are working. *Stop* ends the turn.
 - **Dictation**: a microphone button in the input, marked with the language to speak in (**PL** or **EN**, the language of the interface). While recording: a red dot, the time out of 1:00, *Done* (puts the text into the input) and a cancel button; then *Transcribing…*. The text is added to what is already in the input; the user corrects it and sends it as usual. Shown only when the back end has Speech and the browser can record.
 - **Questions of the specialists**: a card with the question, an answer field, *Answer* / *Skip* and the time left (180 s); an answered, skipped or expired question stays in the conversation.
-- **Hotels and weather**: a side panel with two tabs. Hotel cards (the ones the concierge recommends first, with a badge; rating, reviews, price level, address, summary, features, reviews, website and Google Maps links) and daily forecasts (date, conditions, max/min temperature, precipitation, wind, feels-like, sunrise and sunset). The data comes from the tools, validated by the back end.
+- **Hotels and weather**: a side panel with two tabs. Hotel cards (the ones the concierge recommends first, with a badge; rating, reviews, price level, address, summary, features, reviews, website and Google Maps links) and daily forecasts (date, conditions, max/min temperature with a bar of the day's range on the whole forecast's range, precipitation, wind, feels-like, sunrise and sunset). The data comes from the tools, validated by the back end.
 - **End the conversation**: *End and propose* saves it and shows what the concierge proposes to remember (preferences and trips, each with a checkbox); *End without saving* discards it.
 - **My memory**: everything saved about the user (preferences, trips, number of conversations saved for training); delete a trip, the preferences or everything, each with a confirmation.
 
@@ -70,15 +71,34 @@ A message whose turn failed is marked *Not sent* with *Send again*. The notifica
 
 Polish and English, switched with **PL | EN** in the header (also on the sign-in screen). The texts are TypeScript objects: `src/i18n/pl.ts` and `src/i18n/en.ts`; `en` has the type of `pl`, so a missing or extra key is a compile error, and every error code must have a text (`satisfies Record<ErrorCode, string>`). Plural forms use `Intl.PluralRules` (1 hotel, 2 hotele, 5 hoteli); dates and numbers use the language's locale. The choice is remembered (`localStorage`); the first visit follows the browser's language. The concierge answers in the language the user writes in; the interface language does not change that. The scope guard's refusal is shown in the interface language (`kind: "out_of_scope"`).
 
+## Visual design
+
+White and pastel green, few colours, one typeface. The tokens are CSS custom properties at the top of `src/styles/global.css`; the components use only them.
+
+| Token | Light | Use |
+|---|---|---|
+| `--bg`, `--surface` | `#ffffff` | Page, cards, input, dialogs |
+| `--mist`, `--mist-strong` | `#f4f8f5`, `#e8f0eb` | Side panel, tracks of the segmented controls, quiet fills |
+| `--mint`, `--mint-hover`, `--mint-soft` | `#cdebd8`, `#b6e0c5`, `#e6f4eb` | Primary buttons, the brand mark, the user's messages, selected and working states |
+| `--green`, `--green-ink` | `#23704c`, `#123a28` | Links, icons, focus ring; text on mint |
+| `--text`, `--muted`, `--line` | `#15231b`, `#5a6a61`, `#e2ebe5` | Text, secondary text, hairlines |
+| `--danger`, `--danger-soft` | `#b3261e`, `#fdecea` | Only errors, *Stop* and deleting |
+
+- **Dark theme**: the same roles on deep green-grey (`--bg` `#0e1411`, `--surface` `#141c18`), with pastel green (`#a6dcba`) as the primary fill. It follows the system setting.
+- **Type**: Manrope (variable, weights 200–800), self-hosted from `@fontsource-variable/manrope` and imported in `src/main.tsx`, so the files come from this origin (CSP `font-src 'self'`) and only the Latin and Latin Extended subsets are downloaded for Polish and English (about 40 kB). A scale of 12, 14, 16, 18, 21, 24 px and 32–48 px for the empty state's heading; labels in sentence case.
+- **Shapes**: larger radii for larger, outer surfaces (28 px the input, the side panel and dialogs; 20 px cards and bubbles; 14 px fields), pills for buttons, chips and the segmented controls (*PL | EN*, the panel's tabs). Shadows, tinted green, only on what floats: the input, a recommended hotel, an open question, dialogs, notifications.
+- **The route**: the one decorative element. The empty state shows the concierge and the four specialists (the same icons as in the status line and their questions) as stops on a dashed line, drawn once when it appears. It repeats the text above it, so it is hidden from screen readers; under 480 px the concierge's stop is left out.
+- **Motion** only answers an action (a dialog or sheet opening, a pressed button, a working specialist) or draws the route once; it animates transforms, never leaves anything invisible, and stops with `prefers-reduced-motion`.
+
 ## Responsive layout and accessibility
 
 | Width | Layout |
 |---|---|
-| ≥ 1024 px | Chat and the side panel next to each other (400 px, 440 px from 1440 px) |
+| ≥ 1024 px | Chat and the side panel next to each other (a mist sheet, 400 px, 440 px from 1440 px) |
 | 640–1023 px | Chat full width; the panel is a drawer from the right (header button with a badge for new data) |
 | < 640 px | Panel and dialogs are bottom sheets; header icons only; the send button is an icon |
 
-`100dvh` and safe-area insets (notches, home indicator), touch targets of at least 40 px, 16 px text in the inputs (no zoom on iOS), no horizontal scrolling (checked at 375, 768 and 1024 px). Light and dark theme follow the system. Native `<dialog>` (focus stays inside, Esc closes), a skip link to the input, `role="log"` for the messages and `role="status"` for the turn's stage, `role="alert"` for errors, tabs with arrow keys, visible focus, `prefers-reduced-motion`.
+`100dvh` and safe-area insets (notches, home indicator), touch targets of at least 40 px, 16 px text in the inputs (no zoom on iOS), no horizontal scrolling (checked at 375, 768, 1024 and 1440 px). Light and dark theme follow the system. Native `<dialog>` (focus stays inside, Esc closes), a skip link to the input, `role="log"` for the messages and `role="status"` for the turn's stage, `role="alert"` for errors, tabs with arrow keys, visible focus, `prefers-reduced-motion`.
 
 ## Sign-in
 

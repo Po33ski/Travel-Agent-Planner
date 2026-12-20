@@ -20,7 +20,9 @@ export function Header({ onOpenMemory, onEndConversation, canEnd, onTogglePanels
   return (
     <header className="header">
       <div className="header__brand">
-        <CompassIcon width={28} height={28} className="header__logo" />
+        <span className="brand-mark" aria-hidden="true">
+          <CompassIcon width={22} height={22} />
+        </span>
         <div>
           <h1 className="header__title">{t.app.title}</h1>
           <p className="header__subtitle">{t.app.subtitle}</p>

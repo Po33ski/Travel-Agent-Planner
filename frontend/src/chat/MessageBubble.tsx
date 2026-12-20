@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 
 import { useI18n } from "../i18n/i18nContext.ts";
-import { RetryIcon } from "../ui/icons.tsx";
+import { CompassIcon, RetryIcon } from "../ui/icons.tsx";
 import type { AssistantMessageItem, UserMessageItem } from "./chatReducer.ts";
 
 // react-markdown and remark-gfm load with the first reply, not with the page
@@ -38,6 +38,9 @@ export function AssistantMessage({ message }: { message: AssistantMessageItem })
   return (
     <article className={`message message--assistant${outOfScope ? " message--out-of-scope" : ""}`} aria-label={t.chat.concierge}>
       <div className="message__author" aria-hidden="true">
+        <span className="message__avatar">
+          <CompassIcon width={16} height={16} />
+        </span>
         {t.chat.concierge}
       </div>
       {outOfScope ? (

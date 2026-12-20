@@ -1,19 +1,20 @@
 .memory {
   display: flex;
   flex-direction: column;
-  gap: 1.2rem;
+  gap: 1.5rem;
 }
 
 .memory__heading {
-  margin: 0 0 0.5rem;
-  font-size: 0.95rem;
+  margin: 0 0 0.6rem;
+  font-size: var(--text-md);
+  font-weight: 750;
 }
 
 .memory__preferences,
 .trip__details {
   display: grid;
   grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
-  gap: 0.3rem 1rem;
+  gap: 0.45rem 1.25rem;
   margin: 0;
 }
 
@@ -25,13 +26,14 @@
 .memory__preferences dt,
 .trip__details dt {
   color: var(--muted);
-  font-size: 0.88rem;
+  font-size: var(--text-sm);
 }
 
 .memory__preferences dd,
 .trip__details dd {
   margin: 0;
-  font-size: 0.92rem;
+  font-size: var(--text-sm);
+  font-weight: 550;
   overflow-wrap: anywhere;
 }
 
@@ -45,9 +47,10 @@
 }
 
 .trip {
-  padding: 0.7rem 0.8rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  padding: 0.85rem 0.9rem 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
 }
 
 .trip__header {
@@ -58,35 +61,50 @@
 
 .trip__title {
   flex: 1;
+  min-width: 0;
   margin: 0;
-  font-size: 0.98rem;
-  font-weight: 650;
+  font-size: var(--text-md);
+  font-weight: 700;
 }
 
 .trip__dates {
   margin: 0.1rem 0 0;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .trip__summary {
-  margin: 0.35rem 0;
-  font-size: 0.9rem;
+  margin: 0.45rem 0;
+  font-size: var(--text-sm);
 }
 
+.trip__details {
+  margin-top: 0.5rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+
+.trip__details:empty {
+  display: none;
+}
+
+/* The label and the box share one hit target */
 .check {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  min-height: 40px;
+  gap: 0.65rem;
+  min-height: 44px;
   cursor: pointer;
 }
 
 .check input {
   width: 20px;
   height: 20px;
+  flex: none;
   margin: 0;
-  accent-color: var(--primary);
+  accent-color: var(--green);
+  cursor: pointer;
 }
 
 .check .memory__heading {
@@ -101,6 +119,6 @@
   }
   .memory__preferences dd,
   .trip__details dd {
-    margin-bottom: 0.45rem;
+    margin-bottom: 0.5rem;
   }
 }

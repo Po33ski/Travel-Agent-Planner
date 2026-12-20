@@ -16,7 +16,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
         <LanguageSwitch />
       </div>
       <main className="auth-card">
-        <CompassIcon width={44} height={44} className="auth-card__logo" />
+        <span className="brand-mark auth-card__logo" aria-hidden="true">
+          <CompassIcon width={30} height={30} />
+        </span>
         <AuthContent />
       </main>
     </div>

@@ -62,7 +62,7 @@ export function SidePanel({ open, onClose }: SidePanelProps) {
           </button>
         </header>
 
-        <div className="tabs" role="tablist" aria-label={t.panels.title}>
+        <div className="segmented tabs" role="tablist" aria-label={t.panels.title}>
           {TABS.map((name) => {
             const count = name === "hotels" ? hotels.length : weather.length;
             return (
@@ -71,7 +71,7 @@ export function SidePanel({ open, onClose }: SidePanelProps) {
                 id={`panel-tab-${name}`}
                 type="button"
                 role="tab"
-                className="tabs__tab"
+                className="segmented__option tabs__tab"
                 aria-selected={tab === name}
                 aria-controls={`panel-tabpanel-${name}`}
                 tabIndex={tab === name ? 0 : -1}

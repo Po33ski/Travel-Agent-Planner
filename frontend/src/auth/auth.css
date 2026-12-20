@@ -2,72 +2,87 @@
   display: grid;
   place-items: center;
   min-height: 100dvh;
-  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
-  background:
-    radial-gradient(60rem 30rem at 10% -10%, color-mix(in srgb, var(--primary) 16%, transparent), transparent),
-    radial-gradient(50rem 28rem at 110% 110%, color-mix(in srgb, var(--accent) 14%, transparent), transparent),
-    var(--bg);
+  padding: max(4.5rem, calc(env(safe-area-inset-top) + 4rem)) 1rem max(1.5rem, env(safe-area-inset-bottom));
+  background: var(--mist);
 }
 
 .auth-screen__language {
   position: fixed;
-  top: max(0.75rem, env(safe-area-inset-top));
-  right: 0.75rem;
+  top: max(1rem, env(safe-area-inset-top));
+  right: max(1rem, env(safe-area-inset-right));
+}
+
+.auth-screen__language .segmented {
+  background: var(--mist-strong);
 }
 
 .auth-card {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  width: min(460px, 100%);
-  padding: clamp(1.25rem, 5vw, 2.25rem);
-  border: 1px solid var(--border);
-  border-radius: 22px;
+  gap: 0.85rem;
+  width: min(440px, 100%);
+  padding: clamp(1.75rem, 6vw, 2.75rem);
+  border-radius: var(--radius-xl);
   background: var(--surface);
-  box-shadow: var(--shadow);
-  text-align: center;
+  box-shadow: var(--shadow-lg);
 }
 
 .auth-card p {
   margin: 0;
 }
 
+.auth-card > p:not([class]) {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
 .auth-card__logo {
-  align-self: center;
-  color: var(--primary);
+  width: 56px;
+  height: 56px;
+  margin-bottom: 0.5rem;
+  border-radius: 18px;
 }
 
 .auth-card__title {
   margin: 0;
-  font-size: clamp(1.35rem, 4vw, 1.65rem);
+  font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2rem);
+  font-weight: 750;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
 }
 
 .auth-card__status {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 0.6rem;
   color: var(--muted);
+  font-weight: 550;
+}
+
+.auth-card__status .spinner {
+  color: var(--green);
 }
 
 .auth-card__actions {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  margin-top: 0.5rem;
+  margin-top: 0.75rem;
 }
 
 .auth-card__form {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  margin-top: 0.5rem;
-  text-align: left;
+  margin-top: 0.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
 }
 
 .auth-card__form label {
-  font-weight: 600;
-  font-size: 0.92rem;
+  margin-top: 0.35rem;
+  font-weight: 650;
+  font-size: var(--text-sm);
 }
 
 .auth-card__form .badge {
@@ -75,5 +90,5 @@
 }
 
 .auth-card__form .button {
-  margin-top: 0.25rem;
+  margin-top: 0.35rem;
 }
