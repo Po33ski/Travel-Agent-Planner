@@ -39,6 +39,9 @@ export default defineConfig(({ mode }) => {
     build: {
       target: "es2022",
       sourcemap: true,
+      // Fonts always as files: Vite would inline one under 4 kB as a data: URL (Manrope's cyrillic-ext subset),
+      // which the CSP's font-src 'self' blocks
+      assetsInlineLimit: (filePath) => (/\.(woff2?|ttf|otf)$/.test(filePath) ? false : undefined),
       rolldownOptions: {
         input: {
           main: fileURLToPath(new URL("./index.html", import.meta.url)),
