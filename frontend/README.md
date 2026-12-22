@@ -80,13 +80,13 @@ White and pastel green, few colours, one typeface. The tokens are CSS custom pro
 | `--bg`, `--surface` | `#ffffff` | Page, cards, input, dialogs |
 | `--mist`, `--mist-strong` | `#f4f8f5`, `#e8f0eb` | Side panel, tracks of the segmented controls, quiet fills |
 | `--mint`, `--mint-hover`, `--mint-soft` | `#cdebd8`, `#b6e0c5`, `#e6f4eb` | Primary buttons, the brand mark, the user's messages, selected and working states |
-| `--green`, `--green-ink` | `#23704c`, `#123a28` | Links, icons, focus ring; text on mint |
+| `--green`, `--green-ink` | `#23704c`, `#123a28` | Links, icons, focus ring, the ring of a chosen option; text on mint |
 | `--text`, `--muted`, `--line` | `#15231b`, `#5a6a61`, `#e2ebe5` | Text, secondary text, hairlines |
 | `--danger`, `--danger-soft` | `#b3261e`, `#fdecea` | Only errors, *Stop* and deleting |
 
 - **Dark theme**: the same roles on deep green-grey (`--bg` `#0e1411`, `--surface` `#141c18`), with pastel green (`#a6dcba`) as the primary fill. It follows the system setting.
 - **Type**: Manrope (variable, weights 200–800), self-hosted from `@fontsource-variable/manrope` and imported in `src/main.tsx`, so the files come from this origin (CSP `font-src 'self'`) and only the Latin and Latin Extended subsets are downloaded for Polish and English (about 40 kB). `vite.config.ts` never inlines fonts: a subset under 4 kB would otherwise become a `data:` URL, which the CSP blocks. A scale of 12, 14, 16, 18, 21, 24 px and 32–48 px for the empty state's heading; labels in sentence case.
-- **Shapes**: larger radii for larger, outer surfaces (28 px the input, the side panel and dialogs; 20 px cards and bubbles; 14 px fields), pills for buttons, chips and the segmented controls (*PL | EN*, the panel's tabs). Shadows, tinted green, only on what floats: the input, a recommended hotel, an open question, dialogs, notifications.
+- **Shapes**: larger radii for larger, outer surfaces (28 px the input, the side panel and dialogs; 20 px cards and bubbles; 14 px fields), pills for buttons, chips and the segmented controls (*PL | EN*, the panel's tabs). The chosen option of a segmented control is a mint pill with a 1 px green ring: mint alone is too close to the track (1.1:1 in light), the ring keeps the state at 3:1 or more in both themes (WCAG 1.4.11); in forced-colours mode an outline takes its place. The chosen tab's count turns the colours round (green-ink with mint), so it does not vanish on the pill. Shadows, tinted green, only on what floats: the input, a recommended hotel, an open question, dialogs, notifications.
 - **The route**: the one decorative element. The empty state shows the concierge and the four specialists (the same icons as in the status line and their questions) as stops on a dashed line, drawn once when it appears. It repeats the text above it, so it is hidden from screen readers; under 480 px the concierge's stop is left out.
 - **Motion** only answers an action (a dialog or sheet opening, a pressed button, a working specialist) or draws the route once; it animates transforms, never leaves anything invisible, and stops with `prefers-reduced-motion`.
 

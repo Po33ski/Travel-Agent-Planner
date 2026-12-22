@@ -75,6 +75,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* On the chosen tab's mint pill a mint count would vanish: the count takes the pill's colours the other way round */
+.tabs__tab[aria-selected="true"] .tabs__count {
+  background: var(--green-ink);
+  color: var(--mint);
+}
+
 .side-panel__content {
   display: flex;
   flex: 1;
